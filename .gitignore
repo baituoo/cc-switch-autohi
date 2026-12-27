@@ -29,3 +29,21 @@ copilot-api
 .history
 CODEBUDDY.md
 mainWindow.js
+
+# AutoHi account state, local settings, private keys and installer output
+codex-hi-timers.json*
+auth.json
+auth.json.bak*
+*.sqlite*
+*.db
+*.db-shm
+*.db-wal
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.msi
+CC-Switch-AutoHi-*.zip
+SHA256SUMS.txt

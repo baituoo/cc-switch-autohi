@@ -1,6 +1,18 @@
 # Changelog
 
-All notable changes to CC Switch will be documented in this file.
+## AutoHi 8.2.0 · Windows x64
+
+First public source version of the [unofficial fork](NOTICE.md), based on CC Switch v4.0.59.
+
+- Schedule messages per account and select an optional thread, model and reasoning effort. The default temporary message is `hi`.
+- Switch between participating direct accounts when five-hour or weekly quota is exhausted.
+- Optionally restart Codex desktop and queue a custom follow-up (default `继续`) for a selected thread or recent quota failures. Check per-thread status and skip duplicate attempts.
+- Preview and apply settings to several accounts in one operation.
+- Use independent Windows installer and startup entries, a dedicated URI scheme and manual updates. Existing CC Switch data is shared. Exit other copies before use.
+
+详见[中文操作指南](docs/AUTOHI.md)和[打包说明](docs/AUTOHI_RELEASE.md)。以下为上游历史记录。
+
+## Upstream CC Switch history
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).

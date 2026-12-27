@@ -1,0 +1,19 @@
+{
+  "version": "8.2.0",
+  "items": [
+    {
+      "type": "new",
+      "zh": "在授权中心为多个 Codex 账号设置定时消息和额度耗尽后的切换",
+      "zh-TW": "在授權中心為多個 Codex 帳號設定定時訊息與額度耗盡後的切換",
+      "en": "Schedule messages and switch Codex accounts when quota runs out",
+      "ja": "Codex のメッセージを予約し、利用上限に達したらアカウントを切り替え"
+    },
+    {
+      "type": "new",
+      "zh": "切号后可在 Codex 桌面端依次恢复因额度中断的会话",
+      "zh-TW": "切換帳號後可在 Codex 桌面版依序恢復因額度中斷的對話",
+      "en": "Resume interrupted threads in the Codex desktop app after switching",
+      "ja": "切り替え後に Codex デスクトップで中断した会話を順番に再開"
+    }
+  ]
+}

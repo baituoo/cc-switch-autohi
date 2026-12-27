@@ -46,17 +46,8 @@
         <!-- Property to forward cli args to the launched app to not lose those of the pre-update instance -->
         <Property Id="LAUNCHAPPARGS" Secure="yes" />
 
-        <!-- Keep a running instance from holding the files this install replaces. AUTOLAUNCHAPP is only
-             passed by the in-app updater, which has already run the app's exit cleanup, so a leftover
-             instance is terminated there. A manual install only gets a polite close request and never
-             kills an instance the user may still be using.
-             Newer tauri-plugin-updater versions only pass AUTOLAUNCHAPP while restart_after_install is
-             enabled (the default). If that is ever turned off, an update install falls back to the polite
-             close request and nothing is terminated. -->
-        <util:CloseApplication Id="TerminateAppForUpdate" Target="cc-switch.exe"
-                               CloseMessage="no" TerminateProcess="0" RebootPrompt="no">AUTOLAUNCHAPP</util:CloseApplication>
-        <util:CloseApplication Id="CloseAppForInstall" Target="cc-switch.exe"
-                               CloseMessage="yes" RebootPrompt="no">NOT AUTOLAUNCHAPP</util:CloseApplication>
+        <!-- Both editions use cc-switch.exe. Let Windows Installer handle files
+             in use so an AutoHi install never closes processes by name. -->
 
         <!-- Whether the desktop shortcut is still there before this install runs (AppSearch runs before the old version is removed) -->
         <Property Id="DESKTOPSHORTCUTEXISTS">
@@ -134,28 +125,9 @@
         {{/if}}
 
         <Property Id="INSTALLDIR">
-          <!-- The registry namespace below is pinned to a literal on BOTH the read and
-               the write side, deliberately not derived from the publisher. The per-user
-               template has recorded this namespace as Software\ccswitch\<product> since
-               it was introduced in v3.4.0; the only value that ever diverged was
-               PathComponent, which wrote a malformed key until #6283 was fixed in v3.20.0
-               (the InstallDir value and both searches were correct in every version).
-               Deriving the namespace from the publisher instead would orphan every
-               install since v3.4.0: the recorded install directory would stop being
-               found and the next upgrade would land in the default directory. Keep every
-               use of this key in this file on the same literal.
-               Note the single backslash after "Software": Handlebars collapses a doubled
-               backslash into one only directly before a mustache delimiter, so the literal
-               part of the path must stay single while the parts feeding variables keep
-               theirs doubled. A doubled backslash here survives into the rendered XML and
-               WiX then rejects the path with ICE03 (invalid registry path). -->
-          <!-- First attempt: Search for "InstallDir" -->
-          <RegistrySearch Id="PrevInstallDirWithName" Root="HKCU" Key="Software\ccswitch\\{{product_name}}" Name="InstallDir" Type="raw" />
-
-          <!-- Second attempt: If the first fails, search for the default key value, which is
-               how the nsis installer stores the path. nsis derives that key from the publisher
-               too, so this only matches an nsis install built before bundle.publisher was set. -->
-          <RegistrySearch Id="PrevInstallDirNoName" Root="HKCU" Key="Software\ccswitch\\{{product_name}}" Type="raw" />
+          <!-- Read only AutoHi's own InstallDir. Keep the same HKCU key for
+               each component so upgrades never inherit an upstream install. -->
+          <RegistrySearch Id="PrevInstallDirWithName" Root="HKCU" Key="Software\\{{bundle_id}}" Name="InstallDir" Type="raw" />
         </Property>
 
         <!-- launch app checkbox -->
@@ -233,9 +205,9 @@
         <DirectoryRef Id="INSTALLDIR">
             <Component Id="RegistryEntries" Guid="*">
                 <!-- An MSI install can reuse a directory previously used by the portable build.
-                     Remove its marker so the installed app can use the in-app updater. -->
+                     Remove its marker so the installed app uses the normal data directory. -->
                 <RemoveFile Id="RemovePortableMarker" Directory="INSTALLDIR" Name="portable.ini" On="install" />
-                <RegistryKey Root="HKCU" Key="Software\ccswitch\\{{product_name}}">
+                <RegistryKey Root="HKCU" Key="Software\\{{bundle_id}}">
                     <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
                 </RegistryKey>
                 <!-- Change the Root to HKCU for perUser installations -->
@@ -254,7 +226,7 @@
             </Component>
             <Component Id="Path" Guid="{{path_component_guid}}" Win64="$(var.Win64)">
                 <File Id="Path" Source="{{main_binary_path}}" KeyPath="no" Checksum="yes"/>
-                <RegistryValue Root="HKCU" Key="Software\ccswitch\\{{product_name}}" Name="PathComponent" Type="integer" Value="1" KeyPath="yes" />
+                <RegistryValue Root="HKCU" Key="Software\\{{bundle_id}}" Name="PathComponent" Type="integer" Value="1" KeyPath="yes" />
                 {{#each file_associations as |association| ~}}
                 {{#each association.ext as |ext| ~}}
                 <ProgId Id="{{../../product_name}}.{{ext}}" Advertise="yes" Description="{{association.description}}">
@@ -290,14 +262,14 @@
 						  Target="[System64Folder]msiexec.exe"
 						  Arguments="/x [ProductCode]" />
 
-                <RemoveFile Id="RemoveUserProgramsFiles" Directory="TauriLocalAppDataPrograms" Name="*" On="uninstall" />
+                <!-- Programs is shared with other applications. Remove it only when empty. -->
                 <RemoveFolder Id="RemoveUserProgramsFolder" Directory="TauriLocalAppDataPrograms" On="uninstall" />
 
 				<RemoveFolder Id="INSTALLDIR"
 							  On="uninstall" />
 
 				<RegistryValue Root="HKCU"
-							   Key="Software\ccswitch\\{{product_name}}"
+							   Key="Software\\{{bundle_id}}"
 							   Name="Uninstaller Shortcut"
 							   Type="integer"
 							   Value="1"
@@ -315,7 +287,7 @@
                     <ShortcutProperty Key="System.AppUserModel.ID" Value="{{bundle_id}}"/>
                 </Shortcut>
                 <RemoveFolder Id="ApplicationProgramsFolder" On="uninstall"/>
-                <RegistryValue Root="HKCU" Key="Software\ccswitch\\{{product_name}}" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes"/>
+                <RegistryValue Root="HKCU" Key="Software\\{{bundle_id}}" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes"/>
            </Component>
         </DirectoryRef>
 

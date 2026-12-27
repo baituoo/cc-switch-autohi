@@ -13,8 +13,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
-const RELEASES_URL = "https://github.com/farion1231/cc-switch/releases";
+import { IN_APP_UPDATES, RELEASES_URL } from "@/lib/updater";
 
 interface DatabaseUpgradeProps {
   payload: {
@@ -26,12 +25,19 @@ interface DatabaseUpgradeProps {
   };
 }
 
+// manual: AutoHi 仅支持手动更新，直接提供发布页入口
 // checking: 启动时检查是否有可用更新
 // upgradable: 有可用更新，升级应用即可解决
 // incompatible: 已是最新版本但数据库仍过新（可能来自第三方客户端），升级无法解决
 // updating: 正在下载/安装更新
 // error: 升级过程出错
-type Phase = "checking" | "upgradable" | "incompatible" | "updating" | "error";
+type Phase =
+  | "manual"
+  | "checking"
+  | "upgradable"
+  | "incompatible"
+  | "updating"
+  | "error";
 
 interface DownloadProgress {
   downloaded: number;
@@ -48,7 +54,9 @@ interface DownloadProgress {
  */
 export function DatabaseUpgrade({ payload }: DatabaseUpgradeProps) {
   const { t } = useTranslation();
-  const [phase, setPhase] = useState<Phase>("checking");
+  const [phase, setPhase] = useState<Phase>(
+    IN_APP_UPDATES ? "checking" : "manual",
+  );
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -59,6 +67,7 @@ export function DatabaseUpgrade({ payload }: DatabaseUpgradeProps) {
 
   // 启动时检查可用更新，决定 upgradable / incompatible
   useEffect(() => {
+    if (!IN_APP_UPDATES) return;
     let cancelled = false;
     (async () => {
       try {
@@ -261,7 +270,9 @@ export function DatabaseUpgrade({ payload }: DatabaseUpgradeProps) {
             </Button>
           )}
 
-          {(phase === "incompatible" || phase === "error") && (
+          {(phase === "manual" ||
+            phase === "incompatible" ||
+            phase === "error") && (
             <Button
               variant="outline"
               className="gap-2"

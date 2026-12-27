@@ -2450,7 +2450,7 @@ fn quit_says_the_routing_service_stops_only_while_it_is_in_use() {
 
 #[test]
 fn tooltip_names_the_first_problem_and_is_plain_otherwise() {
-    assert_eq!(tray_tooltip(&zh(), &[]), "CC Switch");
+    assert_eq!(tray_tooltip(&zh(), &[]), "CC Switch AutoHi");
     let problems = [
         TrayProblem::ServiceDown { port: 15721 },
         TrayProblem::SwitchFailed {
@@ -2460,7 +2460,7 @@ fn tooltip_names_the_first_problem_and_is_plain_otherwise() {
     ];
     assert_eq!(
         tray_tooltip(&zh(), &problems),
-        "CC Switch · 需要处理：路由服务没在运行（端口 15721）"
+        "CC Switch AutoHi · 需要处理：路由服务没在运行（端口 15721）"
     );
     let long = [TrayProblem::SwitchFailed {
         app: AppType::Codex,

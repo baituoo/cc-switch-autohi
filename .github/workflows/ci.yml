@@ -2,12 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [autohi]
   push:
-    branches: [main]
-  # 每周一次全量：push 到 main 也按路径过滤后，靠它在缓存被淘汰后重新建起来
-  schedule:
-    - cron: "41 19 * * 0" # 周一 03:41（北京时间）
+    branches: [autohi]
   workflow_dispatch:
 
 concurrency:
@@ -471,7 +468,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: backend-v3
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/autohi' }}
 
       - name: Install cargo-nextest
         if: steps.scope.outputs.run_tests == 'true' || steps.scope.outputs.run_lib_tests == 'true'

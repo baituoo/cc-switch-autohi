@@ -1,12 +1,8 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
-  - name: "Security Vulnerabilities / 安全漏洞"
-    url: "https://github.com/farion1231/cc-switch/security/advisories/new"
-    about: |
-      Report security vulnerabilities through GitHub Security Advisories.
-      请通过 GitHub 安全公告报告安全漏洞。
-  - name: "Discussions / 讨论区"
-    url: "https://github.com/farion1231/cc-switch/discussions"
-    about: |
-      General discussions and community help.
-      一般讨论和社区帮助。
+  - name: "AutoHi guide / 使用指南"
+    url: "https://github.com/baituoo/cc-switch-autohi/blob/autohi/docs/AUTOHI.md"
+    about: "Setup, recovery and troubleshooting / 设置、恢复与故障排查"
+  - name: "Security / 安全问题"
+    url: "https://github.com/baituoo/cc-switch-autohi/blob/autohi/SECURITY.md"
+    about: "Read before disclosing sensitive information / 披露敏感信息前请先阅读"

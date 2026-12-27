@@ -1,0 +1,40 @@
+# CC Switch AutoHi 发布指南
+
+本仓库独立维护 Windows x64 版本。安装包和免安装包均未进行代码签名。构建使用本仓库的配置，关闭上游应用更新，也不需要上游签名密钥或 Cloudflare 凭据。
+
+## 本地打包
+
+准备 Windows x64、PowerShell 7、Visual Studio 的 C++ 桌面开发工具、Windows SDK、WebView2、Node.js、pnpm 和 Rust MSVC 工具链。版本分别参考 [.node-version](../.node-version)、[package.json](../package.json) 的 `packageManager` 和 [rust-toolchain.toml](../rust-toolchain.toml)。请在仓库根目录运行以下命令。
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm exec vitest run tests/components/CodexHiTimer.test.tsx
+pwsh -File scripts/package-autohi.ps1
+```
+
+打包脚本通过 Tauri 构建前端、Rust 程序和 MSI，使用默认的 `src-tauri/target/release` 目录。首次打包可能需要下载 WiX 工具。如果已从同一份源码生成当前版本的 EXE 和 MSI，可以运行 `pwsh -File scripts/package-autohi.ps1 -SkipBuild`。该参数会复用已有文件，校验版本、应用标识、MSI 重启策略和必备文件，无法判断源码是否又有改动。
+
+以 8.2.0 为例，输出目录为 `release/8.2.0/`。
+
+| 文件 | 用途 |
+| --- | --- |
+| `CC-Switch-AutoHi-8.2.0-windows-x64.msi` | 当前用户安装包 |
+| `CC-Switch-AutoHi-8.2.0-windows-x64-portable.zip` | 解压后运行 `cc-switch.exe`。保留同目录的 `portable.ini`，它不会隔离用户配置 |
+| `SHA256SUMS.txt` | 两个文件的 SHA-256 校验值 |
+
+在输出目录运行 `Get-FileHash -Algorithm SHA256 ./*.msi, ./*.zip`，与 `SHA256SUMS.txt` 逐项核对。哈希用于核对下载内容，不能替代代码签名。只分发这三个文件，请勿上传整个构建目录、账号配置或日志。
+
+## GitHub Actions
+
+[AutoHi Windows x64](../.github/workflows/release.yml) 仅支持手动触发。推送代码或标签不会自行发布。工作流需要存在于 Fork 的默认分支，且仓库已启用 Actions。
+
+1. 在 **Actions → AutoHi Windows x64 → Run workflow** 选定维护分支。首次构建请保留默认设置，完成后在该次运行的 Artifacts 下载压缩包。
+2. 如需生成 GitHub Release 草稿，从默认分支运行并勾选 **Create an unpublished GitHub Release draft after building**。该步骤需要仓库允许 `contents: write`，会校验下载的构建产物，以当前提交为目标，使用形如 `autohi-v8.2.0` 的标签名。已有同名标签时会停止，不覆盖它。其他分支仅生成构建产物。
+3. 在 **Releases** 中复核草稿的提交、文件、校验值及非官方说明，补充本次变更与兼容性提示。确认无误后由维护者手动发布。没有创建草稿时，也可以手工创建 Release 并从 Artifacts 解压上传这三个文件。
+
+## 发版前检查
+
+- 保持 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 的版本一致，并同步更新 `src-tauri/Cargo.lock` 中的本地包版本。
+- 合入上游更新后复核独立应用标识、WiX 升级标识、更新渠道和工作流。不要使用上游安装包、下载地址或签名材料作为 AutoHi 发行内容。
+- 在隔离的测试环境检查安装、升级、卸载和免安装启动。确认包内含原 MIT 许可证、README 与非官方说明，授权中心不包含开发者的账号资料。

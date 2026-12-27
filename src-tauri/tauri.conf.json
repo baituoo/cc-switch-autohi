@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CC Switch",
-  "version": "4.0.59",
-  "identifier": "com.ccswitch.desktop",
+  "productName": "CC Switch AutoHi",
+  "version": "8.2.0",
+  "identifier": "io.github.baituoo.cc-switch-autohi",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:3000",
@@ -37,14 +37,20 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
-    "createUpdaterArtifacts": true,
-    "publisher": "CC Switch",
-    "homepage": "https://ccswitch.io",
+    "targets": ["msi"],
+    "createUpdaterArtifacts": false,
+    "publisher": "CC Switch AutoHi",
+    "homepage": "https://github.com/baituoo/cc-switch-autohi",
+    "license": "MIT",
+    "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "../NOTICE.md": "NOTICE.md",
+      "../README.md": "README.md"
+    },
     "copyright": "Copyright (c) 2025 Jason Young",
     "category": "DeveloperTool",
-    "shortDescription": "All-in-One Assistant for Claude Code, Codex & Gemini CLI",
-    "longDescription": "CC Switch is an All-in-One Assistant for Claude Code, Codex & Gemini CLI.",
+    "shortDescription": "Unofficial CC Switch fork for Windows",
+    "longDescription": "CC Switch AutoHi adds optional Codex reset timers, account switching and desktop session recovery to CC Switch.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -54,6 +60,7 @@
     ],
     "windows": {
       "wix": {
+        "upgradeCode": "8480d651-fef5-4e30-80fe-9a465e160c8a",
         "template": "wix/per-user-main.wxs"
       }
     },
@@ -64,15 +71,8 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["ccswitch"]
+        "schemes": ["ccswitch-autohi"]
       }
-    },
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM4MDI4QzlBNTczOTI4RTMKUldUaktEbFhtb3dDeUM5US9kT0FmdGR5Ti9vQzcwa2dTMlpibDVDUmQ2M0VGTzVOWnd0SGpFVlEK",
-      "endpoints": [
-        "https://dl.ccswitch.io/latest.json",
-        "https://github.com/farion1231/cc-switch/releases/latest/download/latest.json"
-      ]
     }
   }
 }

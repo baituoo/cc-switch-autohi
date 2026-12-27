@@ -87,10 +87,20 @@ describe("language and links", () => {
     expect(resolveWhatsNewLanguage("fr")).toBe("en");
   });
 
-  it("links to the website changelog, Traditional Chinese uses the zh pages", () => {
+  it("preserves upstream details for historical versions", () => {
     expect(changelogUrl("en", "4.0.2")).toBe(
       "https://ccswitch.io/en/changelog/4.0.2",
     );
-    expect(changelogUrl("zh-TW")).toBe("https://ccswitch.io/zh/changelog");
+    expect(changelogUrl("zh-TW", "4.0.59")).toBe(
+      "https://ccswitch.io/zh/changelog/4.0.59",
+    );
+  });
+
+  it("links AutoHi and the full list to the fork changelog", () => {
+    const log =
+      "https://github.com/baituoo/cc-switch-autohi/blob/autohi/CHANGELOG.md";
+    expect(changelogUrl("zh-TW")).toBe(log);
+    expect(changelogUrl("en", "8.2.0")).toBe(log);
+    expect(changelogUrl("ja", "8.2.1")).toBe(log);
   });
 });

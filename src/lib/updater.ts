@@ -1,5 +1,10 @@
 import { getVersion } from "@tauri-apps/api/app";
 
+// 与 Rust app_update::IN_APP_UPDATES 一致，AutoHi 暂无独立的签名更新源。
+export const IN_APP_UPDATES = false;
+export const REPOSITORY_URL = "https://github.com/baituoo/cc-switch-autohi";
+export const RELEASES_URL = `${REPOSITORY_URL}/releases`;
+
 export type UpdateChannel = "stable" | "beta";
 
 export interface UpdateInfo {
@@ -46,8 +51,11 @@ export async function getCurrentVersion(): Promise<string> {
 export async function checkForUpdate(
   opts: CheckOptions = {},
 ): Promise<
-  { status: "up-to-date" } | { status: "available"; info: UpdateInfo }
+  | { status: "manual" | "up-to-date" }
+  | { status: "available"; info: UpdateInfo }
 > {
+  if (!IN_APP_UPDATES) return { status: "manual" };
+
   // 动态引入，避免在未安装插件时导致打包期问题
   const { check } = await import("@tauri-apps/plugin-updater");
 

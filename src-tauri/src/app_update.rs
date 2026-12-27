@@ -15,6 +15,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
+/// AutoHi 仅在 GitHub Releases 手动发布。旧设置里的自动更新开关不能启用上游更新器。
+pub const IN_APP_UPDATES: bool = false;
+
 /// 待安装的版本变了就发给前端：载荷是 `Option<ReadyUpdate>`，`null` 表示缓存作废了
 /// （版本被撤回），提示要收起。
 pub const UPDATE_READY_EVENT: &str = "app-update-ready";
@@ -75,11 +78,11 @@ fn platform_supports_self_install() -> bool {
 }
 
 pub fn auto_install_supported() -> bool {
-    !is_portable() && platform_supports_self_install()
+    IN_APP_UPDATES && !is_portable() && platform_supports_self_install()
 }
 
 fn enabled() -> bool {
-    crate::settings::get_settings().auto_update_enabled
+    IN_APP_UPDATES && crate::settings::get_settings().auto_update_enabled
 }
 
 fn pending_guard() -> std::sync::MutexGuard<'static, Option<PendingUpdate>> {
@@ -171,6 +174,9 @@ pub fn install_update(update: &Update, bytes: &[u8]) -> Result<(), String> {
 }
 
 pub fn build_updater(app: &AppHandle) -> Result<Updater, String> {
+    if !IN_APP_UPDATES {
+        return Err("CC Switch AutoHi 仅支持从 GitHub Releases 手动更新".into());
+    }
     let builder = app.updater_builder();
     // Windows 上 updater 以 `msiexec /passive /promptrestart` 安装 MSI。passive 没有模态框、
     // 未指定重启选项时，安装目录里有文件被占用，Windows Installer 会不经确认直接重启系统
@@ -241,7 +247,7 @@ pub async fn download_latest(app: &AppHandle) -> Result<Option<ReadyUpdate>, Str
 /// 开发构建不跑：dev 和正式版共用 `~/.cc-switch/settings.json`，开着开关的话每次 `pnpm dev`
 /// 都会下一遍正式安装包，而 dev 二进制根本装不了。需要时在关于页手动触发。
 pub fn spawn_background_loop(app: AppHandle) {
-    if cfg!(debug_assertions) {
+    if !IN_APP_UPDATES || cfg!(debug_assertions) {
         return;
     }
     tauri::async_runtime::spawn(async move {
@@ -260,6 +266,14 @@ pub fn spawn_background_loop(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn autohi_disables_upstream_updates() {
+        let state = status(false);
+        assert!(!state.supported);
+        assert!(!state.enabled);
+        assert!(state.ready.is_none());
+    }
 
     #[test]
     fn only_one_install_runs_at_a_time_and_failure_releases_it() {

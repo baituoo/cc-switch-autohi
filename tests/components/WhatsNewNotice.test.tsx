@@ -248,7 +248,7 @@ describe("WhatsNewNotice", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "whatsNew.viewFull" }));
     expect(mocks.openExternal).toHaveBeenLastCalledWith(
-      "https://ccswitch.io/zh/changelog",
+      "https://github.com/baituoo/cc-switch-autohi/blob/autohi/CHANGELOG.md",
     );
     await waitFor(() => expect(title()).not.toBeInTheDocument());
     expect(mocks.save).toHaveBeenCalledWith(

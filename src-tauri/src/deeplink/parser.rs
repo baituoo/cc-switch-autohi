@@ -19,9 +19,10 @@ pub fn parse_deeplink_url(url_str: &str) -> Result<DeepLinkImportRequest, AppErr
 
     // Validate scheme
     let scheme = url.scheme();
-    if scheme != "ccswitch" {
+    // The fork registers only its own scheme. Keep manually supplied upstream links readable.
+    if !matches!(scheme, "ccswitch-autohi" | "ccswitch") {
         return Err(AppError::InvalidInput(format!(
-            "Invalid scheme: expected 'ccswitch', got '{scheme}'"
+            "Invalid scheme: expected 'ccswitch-autohi' or 'ccswitch', got '{scheme}'"
         )));
     }
 

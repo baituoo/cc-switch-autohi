@@ -139,6 +139,17 @@ fn import_grok_with_config(config_toml: &str) -> Result<serde_json::Value, crate
 // =============================================================================
 
 #[test]
+fn autohi_import_accepts_its_own_scheme_and_legacy_links() {
+    let legacy = provider_link("claude", None);
+    let fork = legacy.replacen("ccswitch://", "ccswitch-autohi://", 1);
+    assert_eq!(
+        parse_deeplink_url(&fork).unwrap().name,
+        parse_deeplink_url(&legacy).unwrap().name
+    );
+    assert!(parse_deeplink_url(&fork.replace("ccswitch-autohi:", "ccswitch-other:")).is_err());
+}
+
+#[test]
 fn parse_valid_provider_deeplink() {
     let url = "ccswitch://v1/import?resource=provider&app=claude&name=Test%20Provider&homepage=https%3A%2F%2Fexample.com&endpoint=https%3A%2F%2Fapi.example.com&apiKey=sk-test-123&icon=claude&notes=Test%20notes";
 

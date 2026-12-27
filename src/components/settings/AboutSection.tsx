@@ -19,6 +19,7 @@ import { toast } from "@/lib/toast";
 import { getVersion } from "@tauri-apps/api/app";
 import { providersApi, settingsApi } from "@/lib/api";
 import { useUpdate } from "@/contexts/UpdateContext";
+import { IN_APP_UPDATES, RELEASES_URL, REPOSITORY_URL } from "@/lib/updater";
 import { Badge } from "@/components/ui/badge";
 import { WhatsNewDialog } from "@/components/WhatsNewDialog";
 import { startOnboardingTour } from "@/lib/onboardingTour";
@@ -130,31 +131,15 @@ export function AboutSection({
 
   const handleOpenReleaseNotes = useCallback(async () => {
     try {
-      const targetVersion = updateInfo?.availableVersion ?? version ?? "";
-      const displayVersion = targetVersion.startsWith("v")
-        ? targetVersion
-        : targetVersion
-          ? `v${targetVersion}`
-          : "";
-
-      if (!displayVersion) {
-        await settingsApi.openExternal(
-          "https://github.com/farion1231/cc-switch/releases",
-        );
-        return;
-      }
-
-      await settingsApi.openExternal(
-        `https://github.com/farion1231/cc-switch/releases/tag/${displayVersion}`,
-      );
+      await settingsApi.openExternal(RELEASES_URL);
     } catch (error) {
       console.error("[AboutSection] Failed to open release notes", error);
       toast.error(t("settings.openReleaseNotesFailed"));
     }
-  }, [t, updateInfo?.availableVersion, version]);
+  }, [t]);
 
   const handleOpenGithub = useCallback(() => {
-    void settingsApi.openExternal("https://github.com/farion1231/cc-switch");
+    void settingsApi.openExternal(REPOSITORY_URL);
   }, []);
 
   const handleDismissStarPrompt = useCallback(() => {
@@ -239,13 +224,14 @@ export function AboutSection({
           className="h-10 w-10 shrink-0 p-1"
         />
         <div className="min-w-0 flex-1">
-          <div className="text-title text-fg-1">CC Switch</div>
+          <div className="text-title text-fg-1">CC Switch AutoHi</div>
           <div className="flex flex-wrap items-center gap-2 text-caption text-fg-2">
             {isLoadingVersion ? (
               <Loader2 className="h-3 w-3 animate-spin" />
             ) : (
               <span className="tabular-nums">{`${t("common.version")} v${displayVersion}`}</span>
             )}
+            <Badge variant="secondary">Unofficial fork</Badge>
             {isPortable && (
               <Badge
                 variant="secondary"
@@ -261,7 +247,7 @@ export function AboutSection({
           type="button"
           variant={hasUpdate ? "solid" : "neutral"}
           size="regular"
-          onClick={handleCheckUpdate}
+          onClick={IN_APP_UPDATES ? handleCheckUpdate : handleOpenReleaseNotes}
           disabled={isChecking || isDownloading}
         >
           {isDownloading ? (
@@ -322,7 +308,7 @@ export function AboutSection({
         </div>
       )}
 
-      {onAutoSave && (
+      {IN_APP_UPDATES && onAutoSave && (
         // 关于页的其它行是 px-5，这里用 SettingsRow 对齐（SettingsSwitchRow 固定 px-4）
         <SettingsRow
           className="px-5 py-4"
@@ -347,17 +333,15 @@ export function AboutSection({
       )}
 
       <div className="flex flex-wrap items-center gap-2 px-5 py-4">
-        {starPromptDismissed && (
-          <Button
-            type="button"
-            variant="neutral"
-            size="compact"
-            onClick={handleOpenGithub}
-          >
-            <Github className="h-3.5 w-3.5" />
-            {t("settings.github")}
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="neutral"
+          size="compact"
+          onClick={handleOpenGithub}
+        >
+          <Github className="h-3.5 w-3.5" />
+          AutoHi · {t("settings.github")}
+        </Button>
         <Button
           type="button"
           variant="neutral"
@@ -365,7 +349,7 @@ export function AboutSection({
           onClick={() => settingsApi.openExternal("https://ccswitch.io")}
         >
           <Globe className="h-3.5 w-3.5" />
-          {t("settings.officialWebsite")}
+          CC Switch · {t("settings.officialWebsite")}
         </Button>
         <Button
           type="button"
@@ -398,8 +382,7 @@ export function AboutSection({
         </Button>
       </div>
 
-      {/* 下载与更新都走 ccswitch.io，用户不再经过仓库页，邀 Star 单独占一行；按钮即 GitHub 入口。
-          关掉后链接行补回 GitHub 按钮 */}
+      {/* 保留上游项目的 Star 入口。 */}
       {!starPromptDismissed && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-action-soft py-3.5 ps-5 pe-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -416,7 +399,11 @@ export function AboutSection({
               type="button"
               variant="neutral"
               size="compact"
-              onClick={handleOpenGithub}
+              onClick={() =>
+                settingsApi.openExternal(
+                  "https://github.com/farion1231/cc-switch",
+                )
+              }
             >
               <Github className="h-3.5 w-3.5" />
               {t("settings.starOnGithub")}

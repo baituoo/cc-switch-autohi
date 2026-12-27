@@ -1,4 +1,5 @@
 import { compareVersions } from "@/lib/version";
+import { REPOSITORY_URL } from "@/lib/updater";
 
 /**
  * 更新摘要：每个版本一份 `src/whats-new/<version>.json`，构建时打进安装包。
@@ -88,12 +89,14 @@ export function resolveWhatsNewLanguage(language: string): WhatsNewLanguage {
     : "en";
 }
 
-/** 官网更新日志：不带版本是列表页。官网只有 zh / en / ja，繁中用简中页面 */
+/** AutoHi 更新日志保存在 Fork 中，历史版本详情仍链接上游的本地化页面。 */
 export function changelogUrl(
   language: WhatsNewLanguage,
   version?: string,
 ): string {
+  if (!version || compareVersions(version, "8.2.0") >= 0) {
+    return `${REPOSITORY_URL}/blob/autohi/CHANGELOG.md`;
+  }
   const siteLanguage = language === "zh-TW" ? "zh" : language;
-  const base = `https://ccswitch.io/${siteLanguage}/changelog`;
-  return version ? `${base}/${version}` : base;
+  return `https://ccswitch.io/${siteLanguage}/changelog/${version}`;
 }

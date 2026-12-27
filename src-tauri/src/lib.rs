@@ -326,7 +326,7 @@ fn handle_deeplink_url(
     focus_main_window: bool,
     source: &str,
 ) -> bool {
-    if !url_str.starts_with("ccswitch://") {
+    if !url_str.starts_with("ccswitch-autohi://") && !url_str.starts_with("ccswitch://") {
         return false;
     }
 
@@ -666,7 +666,7 @@ pub fn run() {
 
             // 注册 Updater 插件（桌面端）；放在 logger 之后，确保失败可诊断。
             #[cfg(desktop)]
-            {
+            if crate::app_update::IN_APP_UPDATES {
                 if let Err(e) = app
                     .handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1356,7 +1356,10 @@ pub fn run() {
 
                 let codex_oauth_manager =
                     app.state::<AppState>().codex_oauth_manager.clone();
-                app.manage(commands::start_hi_timers(codex_oauth_manager.clone(),app.handle().clone()));
+                app.manage(commands::start_hi_timers(
+                    codex_oauth_manager.clone(),
+                    app.handle().clone(),
+                ));
                 app.manage(CodexOAuthState(codex_oauth_manager));
                 log::info!("✓ CodexOAuthManager initialized");
             }
