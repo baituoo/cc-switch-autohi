@@ -1,0 +1,24 @@
+/* Only Codex account rows have the automation button beside their quotas. */
+@container (max-width: 720px) {
+  .auth-account-row:has(.codex-automation) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .auth-account-quota:has(.codex-automation) {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+    padding-inline-start: 0;
+    gap: 8px;
+  }
+}
+@container (max-width: 480px) {
+  .auth-account-quota:has(.codex-automation) {
+    flex-wrap: wrap;
+  }
+  .auth-account-quota .codex-automation {
+    flex-basis: 100%;
+    flex-direction: row;
+    gap: 8px;
+  }
+}

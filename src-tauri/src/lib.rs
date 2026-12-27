@@ -1356,6 +1356,7 @@ pub fn run() {
 
                 let codex_oauth_manager =
                     app.state::<AppState>().codex_oauth_manager.clone();
+                app.manage(commands::start_hi_timers(codex_oauth_manager.clone(),app.handle().clone()));
                 app.manage(CodexOAuthState(codex_oauth_manager));
                 log::info!("✓ CodexOAuthManager initialized");
             }
@@ -1722,6 +1723,10 @@ pub fn run() {
             // subscription quota
             commands::get_subscription_quota,
             commands::get_codex_oauth_quota,
+            commands::codex_hi_timer,
+            commands::codex_hi_timer_batch,
+            commands::codex_timer_threads,
+            commands::codex_timer_models,
             commands::get_codex_oauth_models,
             commands::get_xai_oauth_models,
             commands::get_xai_oauth_quota,

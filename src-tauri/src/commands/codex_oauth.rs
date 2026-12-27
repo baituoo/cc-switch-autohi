@@ -131,3 +131,9 @@ pub async fn get_codex_oauth_models(
 
     crate::services::codex_oauth_models::fetch_models_with_token(&token, &chatgpt_account_id).await
 }
+
+// Opt-in timers belong to managed accounts, never to the active CLI profile.
+mod timer;
+pub use timer::*;
+mod desktop;
+pub use desktop::*;

@@ -1,0 +1,468 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+import CodexOauthAccountQuota from "@/components/CodexOauthAccountQuota";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@/lib/query/subscription", () => ({
+  useCodexOauthQuotaByAccountId: () => ({}),
+}));
+vi.mock("@/components/quota/useQuotaDisplay", () => ({
+  useQuotaDisplay: () => ({}),
+}));
+vi.mock("@/components/settings/auth/AccountQuota", () => ({
+  AccountQuotaColumn: () => null,
+  subscriptionQuotaState: () => ({}),
+}));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ i18n: { language: "zh-CN" } }),
+}));
+
+vi.mock("@/components/shell/AppPageHeader", () => ({
+  ModalDragStrip: () => null,
+}));
+const defaults = {
+  enabled: false,
+  prompt: "hi",
+  model: "",
+  effort: "",
+  conversation: "",
+  rotate: false,
+  restart: false,
+  proceed: false,
+  resume: "",
+  auto_resume: false,
+  resume_prompt: "继续",
+};
+const a = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const b = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const accounts = [
+  { id: "one", login: "first" },
+  { id: "two", login: "second" },
+  { id: "three", login: "third" },
+];
+async function open(getStatus: () => object = () => ({})) {
+  const user = userEvent.setup();
+  const saved = new Map<string, typeof defaults>();
+  invoke.mockReset().mockImplementation(async (cmd, p) => {
+    if (cmd === "codex_timer_models")
+      return [
+        { id: "model-a", levels: ["low", "high"] },
+        { id: "model-b", levels: ["medium"] },
+      ];
+    if (cmd === "codex_timer_threads")
+      return [
+        { id: a, name: "编辑器", updated: 1765485555 },
+        { id: b, name: "项目", updated: 1765485555 },
+      ];
+    if (cmd === "codex_hi_timer_batch") {
+      return Object.fromEntries(
+        p.accountIds.map((id: string) => {
+          const options = { ...(saved.get(id) || defaults), ...p.options };
+          saved.set(id, options);
+          return [id, { due: 0, status: "", options }];
+        }),
+      );
+    }
+    return {
+      due: 0,
+      status: "",
+      options: p.options || saved.get(p.accountId) || defaults,
+      ...getStatus(),
+    };
+  });
+  render(
+    <>
+      {accounts.map(({ id, login }) => (
+        <CodexOauthAccountQuota
+          key={id}
+          accountId={id}
+          login={login}
+          accounts={accounts}
+        />
+      ))}
+    </>,
+  );
+  const edit = screen.getByRole("button", { name: /first/ });
+  await waitFor(() => expect(edit).toBeEnabled());
+  await user.click(edit);
+  await screen.findByRole("option", { name: "model-a" });
+  return user;
+}
+it("selects a desktop thread and resets effort when changing models", async () => {
+  const user = await open();
+  const [thread, model, effort] = screen.getAllByRole("combobox");
+  expect(effort).toBeDisabled();
+  await user.selectOptions(thread, a);
+  await user.selectOptions(model, "model-a");
+  await user.selectOptions(effort, "high");
+  await user.selectOptions(model, "model-b");
+  expect(effort).toHaveValue("");
+  expect(screen.queryByRole("option", { name: /high/ })).toBeNull();
+  await user.selectOptions(effort, "medium");
+  await user.click(screen.getByRole("switch", { name: /刷新/ }));
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: {
+      ...defaults,
+      enabled: true,
+      conversation: a,
+      model: "model-b",
+      effort: "medium",
+    },
+  });
+});
+it("requires a specific recovery target and permits rotation without auto hi", async () => {
+  const user = await open();
+  await user.click(screen.getByRole("button", { name: "切号与恢复" }));
+  await user.click(screen.getByRole("switch", { name: /参与/ }));
+  await user.click(screen.getByRole("switch", { name: /重启/ }));
+  await user.click(screen.getByText("保存设置"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("请选择");
+  await user.selectOptions(screen.getByRole("combobox"), b);
+  await user.click(screen.getByRole("switch", { name: /上一轮/ }));
+  expect(screen.getByText(/将指令加入原会话队列/)).toHaveTextContent(
+    /Codex 桌面端执行/,
+  );
+  expect(screen.getByText(/所选会话的上下文/)).toHaveTextContent(
+    /沿用桌面会话的模型、权限和工具/,
+  );
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: {
+      ...defaults,
+      rotate: true,
+      restart: true,
+      resume: b,
+      proceed: true,
+    },
+  });
+});
+it("cancel never persists changes", async () => {
+  const user = await open();
+  await user.click(screen.getByRole("button", { name: "切号与恢复" }));
+  await user.click(screen.getByRole("switch", { name: /参与/ }));
+  await user.click(screen.getByRole("button", { name: "取消" }));
+  expect(invoke.mock.calls.some(([, p]) => p?.options)).toBe(false);
+});
+
+it("copies only send options to selected rows and refreshes them immediately", async () => {
+  const user = await open();
+  await user.click(screen.getByRole("switch", { name: /刷新/ }));
+  await user.click(screen.getByRole("button", { name: "批量应用" }));
+  expect(screen.queryByText(/原会话队列/)).toBeNull();
+  expect(screen.getByRole("combobox", { name: /应用范围/ })).toHaveValue(
+    "send",
+  );
+  expect(screen.getByText("应用到 0 个账号")).toBeDisabled();
+  await user.click(screen.getByText("全选"));
+  expect(screen.getByText("已选 3 / 3")).toBeVisible();
+  await user.click(screen.getByText("清空"));
+  expect(screen.getByText("应用到 0 个账号")).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: "second" }));
+  await user.click(screen.getByRole("checkbox", { name: "third" }));
+  expect(screen.getByText(/当前编辑账号保持不变/)).toBeVisible();
+  await user.click(screen.getByText("应用到 2 个账号"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer_batch", {
+    accountIds: ["two", "three"],
+    scope: "send",
+    options: {
+      enabled: true,
+      prompt: "hi",
+      model: "",
+      effort: "",
+      conversation: "",
+    },
+  });
+  expect(screen.getByRole("button", { name: /first/ })).toHaveTextContent(
+    "自动化",
+  );
+  for (const login of ["second", "third"]) {
+    expect(
+      screen.getByRole("button", { name: "自动化设置 " + login }),
+    ).toHaveTextContent("自动发送");
+  }
+  expect(invoke.mock.calls.filter(([, p]) => p?.options)).toHaveLength(1);
+});
+
+it("applies only the switch page, ignoring an unavailable send model", async () => {
+  const user = await editAuto(() => ({
+    options: { ...defaults, enabled: true, model: "unavailable" },
+  }));
+  await user.click(screen.getByRole("button", { name: "批量应用" }));
+  expect(screen.getByRole("combobox")).toHaveValue("switch");
+  await user.click(screen.getByText("全选"));
+  await user.click(screen.getByText("应用到 3 个账号"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer_batch", {
+    accountIds: ["one", "two", "three"],
+    scope: "switch",
+    options: {
+      rotate: true,
+      restart: true,
+      proceed: false,
+      resume: "",
+      auto_resume: true,
+      resume_prompt: "继续",
+    },
+  });
+});
+
+it("does not validate or copy incomplete restart options for send-only batches", async () => {
+  const user = await open();
+  await user.click(screen.getByRole("button", { name: "切号与恢复" }));
+  await user.click(screen.getByRole("switch", { name: /参与/ }));
+  await user.click(screen.getByRole("switch", { name: /重启/ }));
+  await user.click(screen.getByText("批量应用"));
+  await user.click(screen.getByRole("checkbox", { name: /当前编辑/ }));
+  await user.selectOptions(screen.getByRole("combobox"), "all");
+  await user.click(screen.getByText("应用到 1 个账号"));
+  expect(screen.getByRole("alert")).toHaveTextContent("请选择切号后恢复");
+  expect(invoke.mock.calls.some(([, p]) => p?.options)).toBe(false);
+  await user.selectOptions(screen.getByRole("combobox"), "send");
+  await user.click(screen.getByText("应用到 1 个账号"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer_batch", {
+    accountIds: ["one"],
+    scope: "send",
+    options: {
+      enabled: false,
+      prompt: "hi",
+      model: "",
+      effort: "",
+      conversation: "",
+    },
+  });
+});
+
+it("keeps all settings, scope, and targets when a batch request fails", async () => {
+  const user = await editAuto();
+  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
+  await user.type(screen.getByRole("textbox", { name: "续发指令" }), "工作");
+  await user.click(screen.getByText("批量应用"));
+  await user.selectOptions(screen.getByRole("combobox"), "all");
+  await user.click(screen.getByText("全选"));
+  expect(screen.getByText("继续工作")).toBeVisible();
+  const preview = screen.getByRole("region", { name: "覆盖预览" });
+  expect(preview).toHaveTextContent(/仅由 Codex 桌面端执行.*不会在后台补发/);
+  expect(preview).toHaveTextContent(/模型、权限和工具.*消耗其额度/);
+  expect(preview).not.toHaveTextContent("只读");
+  invoke.mockRejectedValueOnce("账号正在执行任务");
+  await user.click(screen.getByText("应用到 3 个账号"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "账号正在执行任务",
+  );
+  expect(screen.getByRole("combobox")).toHaveValue("all");
+  expect(screen.getByText("已选 3 / 3")).toBeVisible();
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer_batch", {
+    accountIds: ["one", "two", "three"],
+    scope: "all",
+    options: {
+      ...defaults,
+      rotate: true,
+      restart: true,
+      proceed: true,
+      auto_resume: true,
+      resume_prompt: "继续工作",
+    },
+  });
+  await user.click(screen.getByText("返回编辑"));
+  expect(screen.getByRole("textbox", { name: "续发指令" })).toHaveValue(
+    "继续工作",
+  );
+  await user.click(screen.getByText("取消"));
+  expect(invoke.mock.calls.filter(([, p]) => p?.options)).toHaveLength(1);
+});
+
+async function editAuto(getStatus?: () => object) {
+  const user = await open(getStatus);
+  await user.click(screen.getByRole("button", { name: "切号与恢复" }));
+  await user.click(screen.getByRole("switch", { name: /参与/ }));
+  await user.click(screen.getByRole("switch", { name: /重启/ }));
+  await user.click(screen.getByRole("radio", { name: "自动识别" }));
+  return user;
+}
+
+it("enables automatic detection without a selected thread or automatic submission", async () => {
+  const user = await editAuto();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.getByText(/本机所有账号/)).toHaveTextContent(/不发送消息/);
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: { ...defaults, rotate: true, restart: true, auto_resume: true },
+  });
+});
+
+it("keeps the custom recovery message separate from scheduled sends and preserves the manual selection", async () => {
+  const user = await editAuto();
+  await user.click(screen.getByRole("radio", { name: "指定会话" }));
+  await user.selectOptions(screen.getByRole("combobox"), b);
+  await user.click(screen.getByRole("radio", { name: "自动识别" }));
+  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
+  expect(screen.getByText(/将指令加入原会话队列/)).toHaveTextContent(
+    /打开 Codex 桌面端执行.*不会在后台补发/,
+  );
+  expect(screen.getByText(/沿用桌面会话的模型、权限和工具/)).toHaveTextContent(
+    /可能修改文件.*新账号并消耗其额度/,
+  );
+  expect(screen.queryByText(/只读/)).toBeNull();
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+  expect(screen.getByText(/本机所有账号/)).toHaveTextContent(/已有新消息/);
+  const prompt = screen.getByRole("textbox", { name: "续发指令" });
+  expect(prompt).toHaveValue("继续");
+  await user.clear(prompt);
+  await user.type(prompt, "  继续检查进度  ");
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: {
+      ...defaults,
+      rotate: true,
+      restart: true,
+      auto_resume: true,
+      proceed: true,
+      resume: b,
+      resume_prompt: "继续检查进度",
+    },
+  });
+});
+
+it("distinguishes a busy writer from failure to reopen after submission", async () => {
+  let event = "restoring";
+  const user = await editAuto(() => ({
+    status: event,
+    last_event: event,
+    recovery: [
+      {
+        thread_id: a,
+        state: "completed",
+        at: 1765485555,
+        submitted: true,
+        started: true,
+      },
+      { thread_id: b, state: "writer_busy", at: 1765485556 },
+    ],
+  }));
+  expect(screen.getByText("正在重新打开桌面端")).toBeVisible();
+  event = "open_failed";
+  await user.click(screen.getByRole("button", { name: "定时发送" }));
+  await user.click(screen.getByRole("button", { name: "切号与恢复" }));
+  expect(
+    await screen.findByText(/未能确认桌面窗口，指令可能已发送/),
+  ).toBeVisible();
+  const results = within(screen.getByRole("region", { name: "最近一次恢复" }));
+  const rows = results.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent(/编辑器.*已完成/);
+  expect(rows[1]).toHaveTextContent(/项目.*其他窗口或进程占用，未续发/);
+});
+
+it("distinguishes failed, deferred and withdrawn desktop instructions without claiming execution", async () => {
+  await editAuto(() => ({
+    status: "desktop_busy",
+    last_event: "desktop_busy",
+    recovery: [
+      "desktop_busy",
+      "queue_failed",
+      "queue_busy",
+      "queue_pending",
+      "withdrawn",
+      "open_failed",
+    ].map((state) => ({ thread_id: state, state, at: 1765485555 })),
+  }));
+  expect(screen.getByText(/桌面端有任务运行或仍未退出/)).toBeVisible();
+  const results = screen.getByRole("region", { name: "最近一次恢复" });
+  expect(results).toHaveTextContent(/桌面端忙碌或未退出/);
+  expect(results).toHaveTextContent(/不支持排队或拒绝/);
+  expect(results).toHaveTextContent(/已有消息排队，已跳过/);
+  expect(results).toHaveTextContent(/未能确认队列状态/);
+  expect(results).toHaveTextContent(/桌面端未接收，已撤回/);
+  expect(results).toHaveTextContent(/未能打开桌面会话/);
+  expect(results).not.toHaveTextContent(/已完成|已启动|已提交/);
+});
+
+it("separates desktop queue submission from confirmed task start", async () => {
+  await editAuto(() => ({
+    recovery: [
+      { thread_id: a, state: "submitted", at: 1765485555, submitted: true },
+      {
+        thread_id: b,
+        state: "running",
+        at: 1765485556,
+        submitted: true,
+        started: true,
+      },
+    ],
+  }));
+  const results = within(screen.getByRole("region", { name: "最近一次恢复" }));
+  const [queued, running] = results.getAllByRole("listitem");
+  expect(queued).toHaveTextContent("已排队，等待桌面端启动");
+  expect(queued).not.toHaveTextContent(/已启动|已完成/);
+  expect(running).toHaveTextContent("桌面任务已启动");
+});
+
+it("rejects empty prompts and counts Unicode code points for the recovery limit", async () => {
+  const user = await editAuto();
+  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
+  const prompt = screen.getByRole("textbox", { name: "续发指令" });
+  const save = screen.getByText("保存设置");
+  fireEvent.change(prompt, { target: { value: "   " } });
+  await user.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent("请输入续发指令");
+  const limit = "𠮷".repeat(2000);
+  fireEvent.change(prompt, { target: { value: limit + "一" } });
+  await user.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent("2000");
+  expect(invoke.mock.calls.some(([, p]) => p?.options)).toBe(false);
+  fireEvent.change(prompt, { target: { value: limit } });
+  await user.click(save);
+  expect(
+    invoke.mock.calls.some(([, p]) => p?.options?.resume_prompt === limit),
+  ).toBe(true);
+});
+
+it("refreshes evidence and skip reasons per thread without losing the draft", async () => {
+  let state = "queued";
+  const user = await editAuto(() => ({
+    recovery: [
+      {
+        thread_id: a,
+        state,
+        at: 1765485555,
+        submitted: state !== "queued",
+        started: state !== "queued",
+      },
+      { thread_id: b, state: "changed", at: 1765485556 },
+      {
+        thread_id: "unknown-thread-123456",
+        state: "unconfirmed",
+        at: 1765485557,
+      },
+    ],
+  }));
+  const results = within(screen.getByRole("region", { name: "最近一次恢复" }));
+  const rows = results.getAllByRole("listitem");
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toHaveTextContent(/编辑器.*等待恢复/);
+  expect(rows[1]).toHaveTextContent(/项目.*已跳过/);
+  expect(rows[2]).toHaveTextContent(/会话 123456.*无法确认提交结果/);
+  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
+  const prompt = screen.getByRole("textbox", { name: "续发指令" });
+  await user.type(prompt, "检查");
+  state = "turn_failed";
+  await user.click(screen.getByRole("button", { name: "定时发送" }));
+  await user.click(screen.getByRole("button", { name: "切号与恢复" }));
+  expect(
+    await screen.findByText("已提交 · 已启动 · 任务执行失败"),
+  ).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "续发指令" })).toHaveValue(
+    "继续检查",
+  );
+});

@@ -417,6 +417,9 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
 
   // ── 授权中心（manage） ──
 
+  const automationAccounts = accounts
+    .filter((account) => !account.reauth_required)
+    .map(({ id, login }) => ({ id, login }));
   const rows: GroupAccountRow[] = accounts.map((account) => {
     const date = signedInDate(account.authenticated_at, i18n.language);
     const needsReauth = !!account.reauth_required;
@@ -450,6 +453,7 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
           <CodexOauthAccountQuota
             accountId={account.id}
             login={account.login}
+            accounts={automationAccounts}
           />
         ) : undefined,
     };
