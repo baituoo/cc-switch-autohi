@@ -45,7 +45,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rustc --version
       - run: pnpm typecheck
-      - run: pnpm exec vitest run tests/components/CodexHiTimer.test.tsx
+      - name: Test automation, update channels and release documentation
+        run: >-
+          pnpm exec vitest run
+          tests/components/CodexHiTimer.test.tsx
+          tests/components/AutoHiUpdates.test.tsx
+          tests/config/readmeParity.test.ts
+          tests/config/whatsNewEntries.test.ts
       - name: Build and check the installer and portable archive
         shell: pwsh
         run: ./scripts/package-autohi.ps1

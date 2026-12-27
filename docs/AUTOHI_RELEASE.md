@@ -35,6 +35,6 @@ pwsh -File scripts/package-autohi.ps1
 
 ## 发版前检查
 
-- 保持 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 的版本一致，并同步更新 `src-tauri/Cargo.lock` 中的本地包版本。
+- 保持 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 的版本一致，并同步更新 `src-tauri/Cargo.lock` 中的本地包版本、各语言 README 的版本号和更新记录。
 - 合入上游更新后复核独立应用标识、WiX 升级标识、更新渠道和工作流。不要使用上游安装包、下载地址或签名材料作为 AutoHi 发行内容。
 - 在隔离的测试环境检查安装、升级、卸载和免安装启动。确认包内含原 MIT 许可证、README 与非官方说明，授权中心不包含开发者的账号资料。

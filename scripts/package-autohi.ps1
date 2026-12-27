@@ -25,8 +25,14 @@ try {
 
     if (-not $SkipBuild) {
         # Pass the separator directly to Tauri so Cargo receives --locked.
-        & "$root/node_modules/.bin/tauri.cmd" build --bundles msi --ci '--' '--locked'
-        if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed.' }
+        $oldRoot = $env:AUTOHI_PROJECT_ROOT
+        try {
+            $env:AUTOHI_PROJECT_ROOT = $root
+            & "$root/node_modules/.bin/tauri.cmd" build --bundles msi --ci '--' '--locked'
+            if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed.' }
+        } finally {
+            $env:AUTOHI_PROJECT_ROOT = $oldRoot
+        }
     }
 
     # Target the exact version. A developer checkout may also contain upstream builds.

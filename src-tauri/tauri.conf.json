@@ -42,11 +42,6 @@
     "publisher": "CC Switch AutoHi",
     "homepage": "https://github.com/baituoo/cc-switch-autohi",
     "license": "MIT",
-    "resources": {
-      "../LICENSE": "LICENSE.txt",
-      "../NOTICE.md": "NOTICE.md",
-      "../README.md": "README.md"
-    },
     "copyright": "Copyright (c) 2025 Jason Young",
     "category": "DeveloperTool",
     "shortDescription": "Unofficial CC Switch fork for Windows",
