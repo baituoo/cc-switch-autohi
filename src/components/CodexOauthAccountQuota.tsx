@@ -66,6 +66,8 @@ type Timer = {
   recovery?: Recovery[];
 };
 const resumePromptLimit = 2000;
+// This is message content shared with the Rust scheduler, independent of UI language.
+const defaultResumePrompt = "继续";
 // Apply successful batch replies to mounted rows before the next timer poll.
 const timerListeners = new Set<(updates: Record<string, Timer>) => void>();
 
@@ -83,106 +85,43 @@ const field = cn(
   "block h-9 min-w-0 truncate pe-2 dark:[color-scheme:dark]",
 );
 const fieldLabel = "grid min-w-0 gap-1.5 text-body font-medium text-fg-2";
-const names: Record<string, string> = {
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "极高",
-  max: "最大",
-  ultra: "超高",
-  persistent: "持续",
-};
-const status: Record<string, string> = {
-  review: "请复核设置",
-  none: "无可用备选",
-  standby: "等待直连",
-  weekly: "周额度用完",
-  exhausted: "五小时已用完",
-  switched: "已切换",
-  opened: "已请求打开",
-  continued: "已继续",
-  reopen: "请核对重启",
-  sent: "已发送",
-  error: "执行失败",
-  identity: "等待账号匹配",
-  changed: "状态有变化",
-  unverified: "请核对登录",
-  busy: "会话不可用",
-  desktop_busy: "桌面端忙碌",
-  reopened_continued: "已续发",
-  resume_failed: "续发失败",
-  restart_failed: "重启失败",
-  open_failed: "请核对窗口",
-  restoring: "正在重开",
-  completed: "会话已完成",
-  recovering: "正在恢复",
-  no_match: "无中断会话",
-  scan_failed: "识别失败",
-  partial: "部分未恢复",
-  batch_done: "全部已完成",
-  recovery_aborted: "恢复已停止",
-};
-
-const eventText: Record<string, string> = {
-  switched: "已切换账号",
-  unverified: "已切换，未能核实新账号",
-  continued: "已切换账号并发送续发指令",
-  opened: "已请求打开会话",
-  reopened_continued: "桌面端仍在后台，已用新账号续发",
-  reopen: "桌面端仍在后台，已请求打开会话",
-  changed: "会话或账号已变，未续发",
-  resume_failed: "续发失败，请检查会话",
-  restart_failed: "重启失败，请检查桌面端",
-  open_failed: "未能确认桌面窗口，指令可能已发送，请先核对下方恢复结果",
-  restoring: "正在重新打开桌面端",
-  busy: "会话忙碌或不可用",
-  desktop_busy: "桌面端有任务运行或仍未退出，已跳过续发",
-  completed: "上一轮已完成，未续发",
-  recovering: "正在按顺序恢复会话",
-  no_match: "没有匹配的额度中断会话，未续发",
-  scan_failed: "未能完整读取近期会话",
-  partial: "部分会话未恢复，请查看下方记录",
-  batch_done: "本次恢复的任务已全部完成",
-  recovery_aborted: "恢复已停止，请查看下方记录",
-};
-
-const recoveryStates: Record<string, [string, string]> = {
-  queued: ["等待恢复", "text-fg-2"],
-  checking: ["正在核对账号与会话", "text-action-text"],
-  submitting: ["正在加入桌面会话队列", "text-action-text"],
-  submitted: ["已排队，等待桌面端启动", "text-action-text"],
-  running: ["桌面任务已启动", "text-success-text"],
-  completed: ["已完成", "text-success-text"],
-  changed: ["已有新消息或状态变化，已跳过", "text-fg-2"],
-  busy: ["会话正在运行，已跳过", "text-fg-2"],
-  writer_busy: ["会话被其他窗口或进程占用，未续发", "text-warning-text"],
-  desktop_busy: ["桌面端忙碌或未退出，已跳过", "text-warning-text"],
-  queue_failed: ["桌面端不支持排队或拒绝了指令", "text-danger-text"],
-  queue_busy: ["已有消息排队，已跳过", "text-fg-2"],
-  queue_pending: ["未能确认队列状态，请先核对", "text-warning-text"],
-  withdrawn: ["桌面端未接收，已撤回", "text-warning-text"],
-  open_failed: ["未能打开桌面会话", "text-danger-text"],
-  duplicate: ["此轮已处理，已跳过", "text-fg-2"],
-  read_failed: ["无法读取会话", "text-danger-text"],
-  resume_failed: ["无法加载会话", "text-danger-text"],
-  submit_failed: ["指令提交失败", "text-danger-text"],
-  unconfirmed: ["无法确认提交结果，未重试", "text-warning-text"],
-  interrupted: ["任务中断", "text-warning-text"],
-  turn_failed: ["任务执行失败", "text-danger-text"],
-  quota: ["新账号额度不足", "text-danger-text"],
-  rate_limited: ["请求频率超限", "text-warning-text"],
-  auth_failed: ["登录失效或无权限", "text-danger-text"],
-  context_full: ["会话上下文已满", "text-danger-text"],
-  network_failed: ["网络连接或响应中断", "text-danger-text"],
-  server_busy: ["服务繁忙", "text-warning-text"],
-  unverified: ["账号已变更或无法核实", "text-warning-text"],
-  account_failed: ["无法核对新账号", "text-danger-text"],
-  blocked: ["登录或权限不符，无法恢复", "text-danger-text"],
-  restart_failed: ["未能确认桌面端已重启", "text-danger-text"],
-  aborted: ["恢复已停止", "text-warning-text"],
-  save_failed: ["无法保存恢复记录", "text-danger-text"],
-  needs_input: ["等待手动确认或输入", "text-warning-text"],
-  timeout: ["读取或等待响应超时", "text-danger-text"],
+const recoveryTones: Record<string, string> = {
+  queued: "text-fg-2",
+  checking: "text-action-text",
+  submitting: "text-action-text",
+  submitted: "text-action-text",
+  running: "text-success-text",
+  completed: "text-success-text",
+  changed: "text-fg-2",
+  busy: "text-fg-2",
+  writer_busy: "text-warning-text",
+  desktop_busy: "text-warning-text",
+  queue_failed: "text-danger-text",
+  queue_busy: "text-fg-2",
+  queue_pending: "text-warning-text",
+  withdrawn: "text-warning-text",
+  open_failed: "text-danger-text",
+  duplicate: "text-fg-2",
+  read_failed: "text-danger-text",
+  resume_failed: "text-danger-text",
+  submit_failed: "text-danger-text",
+  unconfirmed: "text-warning-text",
+  interrupted: "text-warning-text",
+  turn_failed: "text-danger-text",
+  quota: "text-danger-text",
+  rate_limited: "text-warning-text",
+  auth_failed: "text-danger-text",
+  context_full: "text-danger-text",
+  network_failed: "text-danger-text",
+  server_busy: "text-warning-text",
+  unverified: "text-warning-text",
+  account_failed: "text-danger-text",
+  blocked: "text-danger-text",
+  restart_failed: "text-danger-text",
+  aborted: "text-warning-text",
+  save_failed: "text-danger-text",
+  needs_input: "text-warning-text",
+  timeout: "text-danger-text",
 };
 
 function RecoveryList({
@@ -192,12 +131,13 @@ function RecoveryList({
   results: Recovery[];
   threads: Thread[];
 }) {
+  const { t, i18n } = useTranslation();
   return (
-    <section aria-label="最近一次恢复" className="pt-1">
+    <section aria-label={t("codexAutomation.latestRecovery")} className="pt-1">
       <div className="flex items-center justify-between gap-2 pb-1">
-        <h3 className="text-strong">最近一次恢复</h3>
+        <h3 className="text-strong">{t("codexAutomation.latestRecovery")}</h3>
         <span className="text-caption tabular-nums text-fg-3">
-          {results.length} 个会话
+          {t("codexAutomation.threadCount", { count: results.length })}
         </span>
       </div>
       <ol aria-live="polite" className="divide-y divide-border">
@@ -205,20 +145,24 @@ function RecoveryList({
           const name = threads.find((t) => t.id === thread_id)?.name;
           const progress = ["submitted", "running", "completed"].includes(state)
             ? ""
-            : [submitted && "已提交", started && "已启动"]
+            : [
+                submitted && t("codexAutomation.submitted"),
+                started && t("codexAutomation.started"),
+              ]
                 .filter(Boolean)
                 .join(" · ");
-          const [label, tone] = recoveryStates[state] ?? [
-            "状态未知，请检查会话",
-            "text-fg-2",
-          ];
+          const tone = recoveryTones[state] ?? "text-fg-2";
+          const label = t(`codexAutomation.recovery.${state}`, {
+            defaultValue: t("codexAutomation.recovery.unknown"),
+          });
           return (
             <li
               key={thread_id}
               className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-2 min-[540px]:grid-cols-[minmax(0,1fr)_auto_auto]"
             >
               <span className="truncate text-body">
-                {name || "会话 " + thread_id.slice(-6)}
+                {name ||
+                  t("codexAutomation.thread", { id: thread_id.slice(-6) })}
               </span>
               <span
                 className={cn(
@@ -228,11 +172,11 @@ function RecoveryList({
               >
                 {progress && progress + " · "}
                 {state === "unconfirmed" && submitted
-                  ? "未能确认最终结果，未重试"
+                  ? t("codexAutomation.recovery.unconfirmedResult")
                   : label}
               </span>
               <span className="col-start-2 row-start-1 text-caption tabular-nums text-fg-3 min-[540px]:col-start-3">
-                {new Date(at * 1000).toLocaleTimeString("zh-CN", {
+                {new Date(at * 1000).toLocaleTimeString(i18n.language, {
                   hour12: false,
                 })}
               </span>
@@ -294,6 +238,9 @@ function HiToggle({
   login,
   accounts = [],
 }: CodexOauthAccountQuotaProps) {
+  const { t, i18n } = useTranslation();
+  const effortName = (value: string) =>
+    value ? t(`codexAutomation.effort.${value}`, { defaultValue: value }) : "";
   const [panel, setPanel] = React.useState<"send" | "switch">("send");
   const [timer, setTimer] = React.useState<Timer>();
   const [draft, setDraft] = React.useState<CodexAutomationOptions>();
@@ -325,6 +272,10 @@ function HiToggle({
   }, [accountId]);
   React.useEffect(() => {
     if (editing && !tracking) return;
+    // Schedule the next read only after this one settles. A slow IPC call must
+    // not compete with a newer poll or restart polling after a panel change.
+    let stopped = false;
+    let nextRead: number | undefined;
     const sync = async () => {
       const n = ++revision.current;
       try {
@@ -338,12 +289,16 @@ function HiToggle({
         }
       } catch {
         if (n === revision.current) setReadFailed(true);
+      } finally {
+        if (!stopped) {
+          nextRead = window.setTimeout(sync, tracking ? 3000 : 15000);
+        }
       }
     };
     void sync();
-    const interval = window.setInterval(sync, tracking ? 3000 : 15000);
     return () => {
-      window.clearInterval(interval);
+      stopped = true;
+      window.clearTimeout(nextRead);
       revision.current++;
     };
   }, [accountId, editing, tracking]);
@@ -359,12 +314,16 @@ function HiToggle({
       invoke<Thread[]>("codex_timer_threads"),
     ]);
     if (loadId.current !== n) return;
-    const [m, t] = result;
-    setModels(m.status === "fulfilled" ? m.value : []);
-    setThreads(t.status === "fulfilled" ? t.value : []);
+    const [modelResult, threadResult] = result;
+    setModels(modelResult.status === "fulfilled" ? modelResult.value : []);
+    setThreads(threadResult.status === "fulfilled" ? threadResult.value : []);
     setWarnings([
-      ...(m.status === "rejected" ? ["模型列表不可用，检查账号登录。"] : []),
-      ...(t.status === "rejected" ? ["请检查本机 Codex 桌面端。"] : []),
+      ...(modelResult.status === "rejected"
+        ? ["codexAutomation.modelsFailed"]
+        : []),
+      ...(threadResult.status === "rejected"
+        ? ["codexAutomation.threadsFailed"]
+        : []),
     ]);
     setLoading(false);
   };
@@ -388,12 +347,12 @@ function HiToggle({
     const manual = scope !== "send" && o.restart && !o.auto_resume;
     if (manual && !o.resume) {
       setPanel("switch");
-      setMessage("请选择切号后恢复的会话。");
+      setMessage(t("codexAutomation.chooseRecovery"));
       return;
     }
     if (scope !== "send" && o.proceed && !o.resume_prompt) {
       setPanel("switch");
-      setMessage("请输入续发指令。");
+      setMessage(t("codexAutomation.enterPrompt"));
       return;
     }
     if (
@@ -402,13 +361,15 @@ function HiToggle({
       Array.from(o.resume_prompt).length > resumePromptLimit
     ) {
       setPanel("switch");
-      setMessage("续发指令最多可写 2000 个字符。");
+      setMessage(
+        t("codexAutomation.promptLimit", { limit: resumePromptLimit }),
+      );
       return;
     }
     if (Array.from(o.resume_prompt).length > resumePromptLimit) {
-      o.resume_prompt = timer?.options.resume_prompt || "继续";
+      o.resume_prompt = timer?.options.resume_prompt || defaultResumePrompt;
     }
-    o.resume_prompt ||= "继续";
+    o.resume_prompt ||= defaultResumePrompt;
     if (
       scope !== "switch" &&
       o.enabled &&
@@ -417,7 +378,7 @@ function HiToggle({
         (o.effort && !levels.includes(o.effort)))
     ) {
       setPanel("send");
-      setMessage("请重新选择可用模型及思考强度。");
+      setMessage(t("codexAutomation.chooseModel"));
       return;
     }
     if (
@@ -430,7 +391,7 @@ function HiToggle({
       setPanel(
         manual && !threads.some((t) => t.id === o.resume) ? "switch" : "send",
       );
-      setMessage("请选择可用会话。");
+      setMessage(t("codexAutomation.chooseThread"));
       return;
     }
     setSaving(true);
@@ -445,7 +406,7 @@ function HiToggle({
           },
         );
         timerListeners.forEach((notify) => notify(updates));
-        toast.success("已更新 " + targets.length + " 个账号的自动化设置");
+        toast.success(t("codexAutomation.updated", { count: targets.length }));
       } else {
         const next = await invoke<Timer>("codex_hi_timer", {
           accountId,
@@ -477,20 +438,23 @@ function HiToggle({
       >
         <option value="">
           {loading
-            ? "正在读取会话…"
+            ? t("codexAutomation.loadingThreads")
             : key === "resume"
               ? threads.length
-                ? "请选择会话"
-                : "没有可恢复的本机会话"
-              : "临时消息 · 不写入桌面会话"}
+                ? t("codexAutomation.selectThread")
+                : t("codexAutomation.noThreads")
+              : t("codexAutomation.temporaryHint")}
         </option>
         {draft?.[key] && !threads.some((t) => t.id === draft[key]) && (
-          <option value={draft[key]}>原会话未找到</option>
+          <option value={draft[key]}>
+            {t("codexAutomation.missingThread")}
+          </option>
         )}
-        {threads.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name || "未命名会话"} ·{" "}
-            {new Date(t.updated * 1000).toLocaleDateString()} · {t.id.slice(-6)}
+        {threads.map((thread) => (
+          <option key={thread.id} value={thread.id}>
+            {thread.name || t("codexAutomation.untitled")} ·{" "}
+            {new Date(thread.updated * 1000).toLocaleDateString(i18n.language)}{" "}
+            · {thread.id.slice(-6)}
           </option>
         ))}
       </select>
@@ -498,21 +462,23 @@ function HiToggle({
   );
   const label = timer?.options.enabled
     ? timer.options.rotate
-      ? "发送 + 切号"
-      : "自动发送"
+      ? t("codexAutomation.sendAndSwitch")
+      : t("codexAutomation.autoSend")
     : timer?.options.rotate
-      ? "自动切号"
-      : "自动化";
+      ? t("codexAutomation.autoSwitch")
+      : t("codexAutomation.automation");
   const when =
     timer?.due && timer.options.enabled && timer.due * 1000 > Date.now()
-      ? new Date(timer.due * 1000).toLocaleTimeString([], {
+      ? new Date(timer.due * 1000).toLocaleTimeString(i18n.language, {
           hour: "2-digit",
           minute: "2-digit",
         })
       : "";
-  const last = timer?.last_event && eventText[timer.last_event];
+  const last =
+    timer?.last_event &&
+    t(`codexAutomation.event.${timer.last_event}`, { defaultValue: "" });
   const lastTime = timer?.last_at
-    ? new Date(timer.last_at * 1000).toLocaleString("zh-CN", {
+    ? new Date(timer.last_at * 1000).toLocaleString(i18n.language, {
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
@@ -520,7 +486,11 @@ function HiToggle({
         hour12: false,
       })
     : "";
-  const summary = readFailed ? "读取失败" : status[timer?.status ?? ""] || when;
+  const summary = readFailed
+    ? t("codexAutomation.readFailed")
+    : timer?.status
+      ? t(`codexAutomation.status.${timer.status}`, { defaultValue: when })
+      : when;
   const charCount = Array.from(draft?.resume_prompt ?? "").length;
   return (
     <div
@@ -534,9 +504,15 @@ function HiToggle({
         className="min-w-[74px] px-2"
         disabled={!timer}
         aria-haspopup="dialog"
-        aria-label={"自动化设置 " + login}
+        aria-label={
+          login
+            ? t("codexAutomation.accountSettings", { login })
+            : t("codexAutomation.settings")
+        }
         title={
-          last ? [lastTime, last].filter(Boolean).join(" · ") : "自动化设置"
+          last
+            ? [lastTime, last].filter(Boolean).join(" · ")
+            : t("codexAutomation.settings")
         }
         onClick={() => {
           if (timer) {
@@ -548,7 +524,7 @@ function HiToggle({
             setDraft({
               ...timer.options,
               auto_resume: timer.options.auto_resume ?? false,
-              resume_prompt: timer.options.resume_prompt || "继续",
+              resume_prompt: timer.options.resume_prompt || defaultResumePrompt,
             });
             void loadChoices();
           }
@@ -583,19 +559,26 @@ function HiToggle({
           >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <DialogTitle className="text-[17px] leading-6">
-                {batch ? "批量应用自动化设置" : "Codex 自动化"}
+                {batch
+                  ? t("codexAutomation.batch.title")
+                  : t("codexAutomation.title")}
               </DialogTitle>
               <DialogDescription
                 title={login}
                 className="min-w-0 truncate text-body"
               >
-                {batch && "来源 · "}
-                {login || "当前账号"}
+                {batch
+                  ? t("codexAutomation.batch.source", {
+                      login: login || t("codexAutomation.currentAccount"),
+                    })
+                  : login || t("codexAutomation.currentAccount")}
               </DialogDescription>
             </div>
             {!batch && last && (
               <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-caption text-fg-2">
-                <span className="text-fg-3">上次切号</span>
+                <span className="text-fg-3">
+                  {t("codexAutomation.lastSwitch")}
+                </span>
                 <span className="tabular-nums">{lastTime}</span>
                 <span
                   className={cn(
@@ -609,7 +592,7 @@ function HiToggle({
             {!batch && draft && (
               <div
                 role="group"
-                aria-label="自动化选项"
+                aria-label={t("codexAutomation.options")}
                 className="mt-1 flex gap-6"
               >
                 {(["send", "switch"] as const).map((key) => (
@@ -625,7 +608,9 @@ function HiToggle({
                         : "border-transparent text-fg-2 hover:text-fg-1",
                     )}
                   >
-                    {key === "send" ? "定时发送" : "切号与恢复"}
+                    {key === "send"
+                      ? t("codexAutomation.schedule")
+                      : t("codexAutomation.switchAndResume")}
                     {(key === "send" ? draft.enabled : draft.rotate) && (
                       <span
                         className="size-1.5 rounded-full bg-action"
@@ -644,7 +629,7 @@ function HiToggle({
               initialScope={panel}
               options={draft}
               threads={threads}
-              effort={names[draft.effort] || draft.effort}
+              effort={effortName(draft.effort)}
               saving={saving}
               message={message}
               clearMessage={() => setMessage("")}
@@ -668,7 +653,7 @@ function HiToggle({
                   >
                     <div>
                       {warnings.map((w) => (
-                        <p key={w}>{w}</p>
+                        <p key={w}>{t(w)}</p>
                       ))}
                     </div>
                     <Button
@@ -676,29 +661,29 @@ function HiToggle({
                       size="compact"
                       onClick={() => void loadChoices()}
                     >
-                      重试
+                      {t("common.retry")}
                     </Button>
                   </div>
                 )}
                 {panel === "send" ? (
                   <section className="space-y-3 py-4">
                     <SettingSwitch
-                      title="额度刷新后发送消息"
+                      title={t("codexAutomation.sendOnReset")}
                       primary
                       checked={draft.enabled}
                       onChange={(enabled) => change({ enabled })}
-                      hint="每轮发送一次，消耗此账号额度。首次开启时若用量为零，约 10 秒后发送。"
+                      hint={t("codexAutomation.sendHint")}
                     />
                     <div className="grid min-w-0 gap-3">
-                      {pickThread("发送到", "conversation")}
+                      {pickThread(t("codexAutomation.sendTo"), "conversation")}
                       {draft.conversation && (
                         <p className="-mt-1.5 text-caption text-fg-3">
-                          仅当本机 Codex 登录此账号时，才会发送到所选会话。
+                          {t("codexAutomation.threadHint")}
                         </p>
                       )}
                       <div className="grid min-w-0 gap-3 min-[480px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                         <label className={fieldLabel}>
-                          模型
+                          {t("codexAutomation.model")}
                           <select
                             className={field}
                             disabled={loading}
@@ -708,12 +693,14 @@ function HiToggle({
                             }
                           >
                             <option value="">
-                              {loading ? "正在读取模型…" : "自动选择"}
+                              {loading
+                                ? t("codexAutomation.loadingModels")
+                                : t("codexAutomation.autoModel")}
                             </option>
                             {draft.model &&
                               !models.some((m) => m.id === draft.model) && (
                                 <option value={draft.model}>
-                                  原模型不可用
+                                  {t("codexAutomation.missingModel")}
                                 </option>
                               )}
                             {models.map((m) => (
@@ -724,24 +711,31 @@ function HiToggle({
                           </select>
                         </label>
                         <label className={fieldLabel}>
-                          思考强度
+                          {t("codexAutomation.reasoning")}
                           <select
                             className={field}
                             disabled={!levels.length}
                             value={draft.effort}
                             onChange={(e) => change({ effort: e.target.value })}
                           >
-                            <option value="">沿用默认强度</option>
-                            {levels.map((l) => (
-                              <option key={l} value={l}>
-                                {names[l] || l} · {l}
-                              </option>
-                            ))}
+                            <option value="">
+                              {t("codexAutomation.useDefaultEffort")}
+                            </option>
+                            {levels.map((level) => {
+                              const name = effortName(level);
+                              return (
+                                <option key={level} value={level}>
+                                  {name.toLowerCase() === level.toLowerCase()
+                                    ? name
+                                    : `${name} · ${level}`}
+                                </option>
+                              );
+                            })}
                           </select>
                         </label>
                       </div>
                       <label className={fieldLabel}>
-                        发送内容
+                        {t("codexAutomation.message")}
                         <Textarea
                           className="min-h-[60px] resize-y font-normal"
                           rows={2}
@@ -755,19 +749,19 @@ function HiToggle({
                 ) : (
                   <section className="space-y-3 py-4">
                     <SettingSwitch
-                      title="参与额度耗尽自动切号"
+                      title={t("codexAutomation.rotate")}
                       primary
-                      hint="至少为两个直连官方账号开启。五小时或周额度用完时，自动切换到下一个有余量的账号。"
+                      hint={t("codexAutomation.rotateHint")}
                       checked={draft.rotate}
                       onChange={(rotate) => change({ rotate })}
                     />
                     {draft.rotate && (
                       <div className="space-y-3 rounded-panel bg-sidebar px-4 py-3">
                         <SettingSwitch
-                          title="切出此账号后重启 Codex"
+                          title={t("codexAutomation.restart")}
                           hint={
                             draft.restart
-                              ? "尝试正常退出并重开桌面端。有其他任务运行时不会强制退出。"
+                              ? t("codexAutomation.restartHint")
                               : undefined
                           }
                           checked={draft.restart}
@@ -777,7 +771,7 @@ function HiToggle({
                           <>
                             <fieldset className="min-w-0">
                               <legend className="mb-1.5 text-body font-medium text-fg-2">
-                                恢复目标
+                                {t("codexAutomation.target")}
                               </legend>
                               <div className="grid grid-cols-2 gap-1 rounded-control border border-border p-0.5">
                                 {[false, true].map((auto) => (
@@ -795,7 +789,9 @@ function HiToggle({
                                       }
                                     />
                                     <span className="flex min-h-8 items-center justify-center rounded-control px-1 text-body text-fg-2 peer-checked:bg-surface peer-checked:font-medium peer-checked:text-fg-1 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
-                                      {auto ? "自动识别" : "指定会话"}
+                                      {auto
+                                        ? t("codexAutomation.detect")
+                                        : t("codexAutomation.manual")}
                                     </span>
                                   </label>
                                 ))}
@@ -803,25 +799,27 @@ function HiToggle({
                             </fieldset>
                             {draft.auto_resume ? (
                               <p className="-mt-1 text-caption leading-relaxed text-fg-2">
-                                检查本机所有账号最近 10
-                                分钟的桌面会话，只匹配明确报额度耗尽的会话。
+                                {t("codexAutomation.scan")}{" "}
                                 {draft.proceed
-                                  ? "按中断先后依次排队，已有新消息的会话会跳过。"
-                                  : "只打开最早中断的会话，不发送消息。"}
+                                  ? t("codexAutomation.queueInOrder")
+                                  : t("codexAutomation.openFirst")}
                               </p>
                             ) : (
-                              pickThread("切号后恢复", "resume")
+                              pickThread(
+                                t("codexAutomation.resumeAfterSwitch"),
+                                "resume",
+                              )
                             )}
                             <SettingSwitch
                               title={
                                 draft.auto_resume
-                                  ? "自动续发指令"
-                                  : "上一轮失败或中断时自动续发"
+                                  ? t("codexAutomation.followUp")
+                                  : t("codexAutomation.followUpOnFailure")
                               }
                               checked={draft.proceed}
                               hint={
                                 draft.proceed
-                                  ? "核对账号和会话后，将指令加入原会话队列，打开 Codex 桌面端执行。失败时不会在后台补发。"
+                                  ? t("codexAutomation.followUpHint")
                                   : undefined
                               }
                               onChange={(proceed) => change({ proceed })}
@@ -830,7 +828,7 @@ function HiToggle({
                               <>
                                 <label className={fieldLabel}>
                                   <span className="flex items-center justify-between gap-2">
-                                    续发指令
+                                    {t("codexAutomation.prompt")}
                                     <span
                                       aria-hidden="true"
                                       className={cn(
@@ -846,7 +844,7 @@ function HiToggle({
                                   <Textarea
                                     className="min-h-[60px] resize-y font-normal"
                                     rows={2}
-                                    placeholder="继续"
+                                    placeholder={defaultResumePrompt}
                                     value={draft.resume_prompt}
                                     aria-invalid={charCount > resumePromptLimit}
                                     onChange={(e) =>
@@ -855,11 +853,10 @@ function HiToggle({
                                   />
                                 </label>
                                 <p className="text-caption leading-relaxed text-warning-text">
-                                  续发沿用桌面会话的模型、权限和工具，可能修改文件。
+                                  {t("codexAutomation.permissions")}{" "}
                                   {draft.auto_resume
-                                    ? "所有匹配会话"
-                                    : "所选会话"}
-                                  的上下文将发送给新账号并消耗其额度。
+                                    ? t("codexAutomation.allContext")
+                                    : t("codexAutomation.oneContext")}
                                 </p>
                               </>
                             )}
@@ -872,7 +869,7 @@ function HiToggle({
                         role="status"
                         className="text-caption text-warning-text"
                       >
-                        暂时无法更新恢复进度，正在重试。
+                        {t("codexAutomation.retrying")}
                       </p>
                     )}
                     {!!timer?.recovery?.length && (
@@ -897,7 +894,9 @@ function HiToggle({
                     role="status"
                     className="me-auto h-3 w-20 rounded bg-subtle motion-safe:animate-pulse"
                   >
-                    <span className="sr-only">正在读取选项</span>
+                    <span className="sr-only">
+                      {t("codexAutomation.loadingOptions")}
+                    </span>
                   </span>
                 ) : null}
                 {accounts.length > 1 && !loading && (
@@ -910,17 +909,19 @@ function HiToggle({
                       setBatch(true);
                     }}
                   >
-                    批量应用
+                    {t("codexAutomation.openBatch")}
                   </Button>
                 )}
                 <Button variant="neutral" disabled={saving} onClick={close}>
-                  取消
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   disabled={saving || loading}
                   onClick={() => void save()}
                 >
-                  {saving ? "正在保存…" : "保存设置"}
+                  {saving
+                    ? t("codexAutomation.saving")
+                    : t("codexAutomation.save")}
                 </Button>
               </DialogFooter>
             </>

@@ -292,15 +292,18 @@ if(!$p){'absent'}else{
   '{0}:{1}' -f $p.Id,$p.StartTime.ToFileTimeUtc()
 }"#).await?;
     if allow_exit && before != "absent" {
-        let (pid, created) = parse_instance(&before)?;
         #[cfg(windows)]
         {
+            let (pid, created) = parse_instance(&before)?;
             let result =
                 tokio::task::spawn_blocking(move || restart_manager::request_exit(pid, created))
                     .await
                     .map_err(|_| ())?;
             log::info!("Codex recovery: normal exit request pid={pid} result={result:?}");
         }
+        // Only the Windows restart manager can request a verified normal exit.
+        #[cfg(not(windows))]
+        return Err(());
     }
     Ok(PendingLaunch { before, open })
 }

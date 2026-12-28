@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -6,7 +7,11 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { createInstance } from "i18next";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import en from "@/i18n/locales/en.json";
+import zh from "@/i18n/locales/zh.json";
 import CodexOauthAccountQuota from "@/components/CodexOauthAccountQuota";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -21,13 +26,22 @@ vi.mock("@/components/settings/auth/AccountQuota", () => ({
   AccountQuotaColumn: () => null,
   subscriptionQuotaState: () => ({}),
 }));
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ i18n: { language: "zh-CN" } }),
-}));
-
 vi.mock("@/components/shell/AppPageHeader", () => ({
   ModalDragStrip: () => null,
 }));
+
+const testI18n = createInstance();
+beforeAll(async () => {
+  await testI18n.use(initReactI18next).init({
+    lng: "zh",
+    fallbackLng: false,
+    resources: { zh: { translation: zh }, en: { translation: en } },
+    interpolation: { escapeValue: false },
+  });
+});
+beforeEach(async () => {
+  await testI18n.changeLanguage("zh");
+});
 const defaults = {
   enabled: false,
   prompt: "hi",
@@ -79,7 +93,7 @@ async function open(getStatus: () => object = () => ({})) {
     };
   });
   render(
-    <>
+    <I18nextProvider i18n={testI18n}>
       {accounts.map(({ id, login }) => (
         <CodexOauthAccountQuota
           key={id}
@@ -88,16 +102,121 @@ async function open(getStatus: () => object = () => ({})) {
           accounts={accounts}
         />
       ))}
-    </>,
+    </I18nextProvider>,
   );
   const edit = screen.getByRole("button", { name: /first/ });
   await waitFor(() => expect(edit).toBeEnabled());
   await user.click(edit);
-  await screen.findByRole("option", { name: "model-a" });
+  // Both tabs offer batch settings once the account's choices have loaded.
+  await screen.findByRole("button", {
+    name: testI18n.t("codexAutomation.openBatch"),
+  });
   return user;
 }
+
+it("uses the active language for automation, recovery and batch settings without changing the prompt", async () => {
+  await testI18n.changeLanguage("en");
+  const user = await open(() => ({
+    status: "partial",
+    last_event: "partial",
+    options: {
+      ...defaults,
+      rotate: true,
+      restart: true,
+      auto_resume: true,
+      proceed: true,
+    },
+    recovery: [{ thread_id: a, state: "queue_busy", at: 1765485555 }],
+  }));
+  expect(
+    screen.getByLabelText("Automation settings for first"),
+  ).toHaveTextContent("Auto-switch");
+  expect(
+    screen.getByText("Some threads did not resume. Check the results below."),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("region", { name: "Latest recovery" }),
+  ).toHaveTextContent("Message already queued. Skipped.");
+  expect(
+    screen.getByRole("textbox", { name: "Follow-up instruction" }),
+  ).toHaveValue(defaults.resume_prompt);
+  await user.click(screen.getByRole("button", { name: "Apply to accounts" }));
+  await user.click(screen.getByRole("button", { name: "Select all" }));
+  expect(screen.getByText("Selected 3 of 3")).toBeVisible();
+  expect(
+    screen.getByRole("region", { name: "Preview changes" }),
+  ).toHaveTextContent(defaults.resume_prompt);
+  await act(async () => {
+    await testI18n.changeLanguage("zh");
+  });
+  expect(screen.getByText("已选 3 / 3")).toBeVisible();
+});
+
+it("waits for a slow status read and stops polling when the account row disappears", async () => {
+  vi.useFakeTimers();
+  try {
+    const timer = { due: 0, status: "armed", options: defaults };
+    let resolveRead!: (value: typeof timer) => void;
+    const pending = new Promise<typeof timer>((resolve) => {
+      resolveRead = resolve;
+    });
+    invoke.mockReset().mockReturnValueOnce(pending).mockResolvedValue(timer);
+    const view = render(
+      <I18nextProvider i18n={testI18n}>
+        <CodexOauthAccountQuota accountId="one" login="first" />
+      </I18nextProvider>,
+    );
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    await advance(45_000);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveRead(timer);
+      await pending;
+    });
+    await advance(14_999);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    view.unmount();
+    await advance(30_000);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("does not restart a removed account's polling if its request finishes late", async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    invoke.mockReset().mockReturnValueOnce(pending);
+    const view = render(
+      <I18nextProvider i18n={testI18n}>
+        <CodexOauthAccountQuota accountId="one" login="first" />
+      </I18nextProvider>,
+    );
+    expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+      accountId: "one",
+      options: null,
+    });
+    view.unmount();
+    finish();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("selects a desktop thread and resets effort when changing models", async () => {
   const user = await open();
+  expect(screen.getByRole("option", { name: "model-a" })).toBeInTheDocument();
   const [thread, model, effort] = screen.getAllByRole("combobox");
   expect(effort).toBeDisabled();
   await user.selectOptions(thread, a);

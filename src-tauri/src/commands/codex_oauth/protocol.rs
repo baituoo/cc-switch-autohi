@@ -80,7 +80,7 @@ fn page(mut result: Value) -> Result<Vec<Value>, &'static str> {
     // A malformed response must never be treated as an empty desktop queue.
     if data.is_empty() && more
         || data.iter().any(|item| {
-            !item["id"].as_str().is_some_and(|id| !id.trim().is_empty())
+            item["id"].as_str().is_none_or(|id| id.trim().is_empty())
                 || !item["clientUserMessageId"].is_string()
         })
     {
@@ -247,6 +247,8 @@ mod tests {
             json!({"data":null}),
             json!({"data":[], "nextCursor":"more"}),
             json!({"data":[{"clientUserMessageId":"message"}]}),
+            json!({"data":[{"id":"  ", "clientUserMessageId":"message"}]}),
+            json!({"data":[{"id":123, "clientUserMessageId":"message"}]}),
         ] {
             assert_eq!(page(bad), Err("queue_failed"));
         }

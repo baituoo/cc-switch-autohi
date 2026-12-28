@@ -7,6 +7,7 @@ import en from "@/i18n/locales/en.json";
 import { expect, it, vi } from "vitest";
 import { getInstallChannels } from "@/components/apps/installCommands";
 import { LANGUAGES } from "@/i18n/languages";
+import { isWindows } from "@/lib/platform";
 import { mocks, mountApps } from "./appsPageTestHelpers";
 import { InstallCommandsDialog } from "@/components/apps/InstallCommandsDialog";
 
@@ -88,6 +89,10 @@ it("translates the open installer without changing the selected app, commands or
     </I18nextProvider>
   ));
   const dialog = within(screen.getByRole("dialog"));
+  // With no detected tools, Windows asks for the native or WSL environment first.
+  if (isWindows()) {
+    await user.click(dialog.getByRole("button", { name: "Windows" }));
+  }
   const copy = dialog.getByRole("button", { name: "common.copy npx (Web UI)" });
   // With no resources loaded, use the catalog names, including for accessible actions.
   expect(dialog.getByText("From source")).toBeVisible();

@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/input";
@@ -35,6 +36,7 @@ export function CodexTimerBatch({
   onBack,
   onConfirm,
 }: BatchProps) {
+  const { t } = useTranslation();
   const [scope, setScope] = React.useState(initialScope);
   const [selection, setSelection] = React.useState<string[]>([]);
   const targets = accounts.filter(({ id }) => selection.includes(id));
@@ -46,7 +48,9 @@ export function CodexTimerBatch({
   const proceed = restart && o.proceed;
   const threadName = (id: string) =>
     threads.find((thread) => thread.id === id)?.name ||
-    (id ? "会话 " + id.slice(-6) : "尚未选择会话");
+    (id
+      ? t("codexAutomation.thread", { id: id.slice(-6) })
+      : t("codexAutomation.batch.noThread"));
   const select = (ids: string[]) => {
     setSelection(ids);
     clearMessage();
@@ -55,7 +59,7 @@ export function CodexTimerBatch({
     <>
       <div className="min-h-0 flex-auto space-y-4 overflow-y-auto overscroll-contain px-4 py-4 min-[480px]:px-6">
         <label className="grid gap-1.5 text-strong">
-          应用范围
+          {t("codexAutomation.batch.scope")}
           <select
             className={cn(
               fieldClass,
@@ -68,19 +72,26 @@ export function CodexTimerBatch({
               clearMessage();
             }}
           >
-            <option value="switch">仅切号与恢复</option>
-            <option value="send">仅定时发送</option>
-            <option value="all">全部设置</option>
+            <option value="switch">
+              {t("codexAutomation.batch.switchOnly")}
+            </option>
+            <option value="send">{t("codexAutomation.batch.sendOnly")}</option>
+            <option value="all">{t("codexAutomation.batch.all")}</option>
           </select>
         </label>
-        <section aria-label="目标账号">
+        <section aria-label={t("codexAutomation.batch.targets")}>
           <div className="mb-1.5 flex flex-wrap items-center gap-x-2">
-            <h3 className="text-strong">目标账号</h3>
+            <h3 className="text-strong">
+              {t("codexAutomation.batch.targets")}
+            </h3>
             <span
               aria-live="polite"
               className="me-auto text-caption tabular-nums text-fg-2"
             >
-              已选 {targets.length} / {accounts.length}
+              {t("codexAutomation.batch.selected", {
+                selected: targets.length,
+                total: accounts.length,
+              })}
             </span>
             <Button
               variant="link"
@@ -91,7 +102,7 @@ export function CodexTimerBatch({
               }
               onClick={() => select(accounts.map((a) => a.id))}
             >
-              全选
+              {t("codexAutomation.batch.selectAll")}
             </Button>
             <Button
               variant="link"
@@ -100,7 +111,7 @@ export function CodexTimerBatch({
               disabled={saving || !selection.length}
               onClick={() => select([])}
             >
-              清空
+              {t("codexAutomation.batch.clear")}
             </Button>
           </div>
           <div className="max-h-48 divide-y divide-border overflow-y-auto rounded-control border border-border">
@@ -133,7 +144,9 @@ export function CodexTimerBatch({
                       " · " + id.slice(-6)}
                   </span>
                   {id === accountId && (
-                    <span className="text-caption text-fg-2">当前编辑</span>
+                    <span className="text-caption text-fg-2">
+                      {t("codexAutomation.batch.editing")}
+                    </span>
                   )}
                 </label>
               );
@@ -141,23 +154,31 @@ export function CodexTimerBatch({
           </div>
         </section>
         <section
-          aria-label="覆盖预览"
+          aria-label={t("codexAutomation.batch.preview")}
           className="space-y-2 rounded-panel bg-sidebar px-4 py-3"
         >
-          <h3 className="text-strong">覆盖预览</h3>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-body leading-relaxed [overflow-wrap:anywhere]">
+          <h3 className="text-strong">{t("codexAutomation.batch.preview")}</h3>
+          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-body leading-relaxed [overflow-wrap:anywhere]">
             {send && (
               <>
-                <dt className="text-fg-2">定时发送</dt>
+                <dt className="text-fg-2">{t("codexAutomation.schedule")}</dt>
                 <dd>
-                  {o.enabled ? "开启" : "关闭"} ·{" "}
-                  {o.conversation ? threadName(o.conversation) : "临时消息"}
+                  {o.enabled
+                    ? t("codexAutomation.batch.on")
+                    : t("codexAutomation.batch.off")}{" "}
+                  ·{" "}
+                  {o.conversation
+                    ? threadName(o.conversation)
+                    : t("codexAutomation.batch.temporary")}
                 </dd>
-                <dt className="text-fg-2">模型与强度</dt>
+                <dt className="text-fg-2">
+                  {t("codexAutomation.batch.modelEffort")}
+                </dt>
                 <dd>
-                  {o.model || "自动选择"} · {effort || "默认强度"}
+                  {o.model || t("codexAutomation.autoModel")} ·{" "}
+                  {effort || t("codexAutomation.batch.defaultEffort")}
                 </dd>
-                <dt className="text-fg-2">发送内容</dt>
+                <dt className="text-fg-2">{t("codexAutomation.message")}</dt>
                 <dd className="max-h-20 overflow-y-auto whitespace-pre-wrap">
                   {o.prompt.trim() || "hi"}
                 </dd>
@@ -165,39 +186,50 @@ export function CodexTimerBatch({
             )}
             {rotate && (
               <>
-                <dt className="text-fg-2">自动切号</dt>
+                <dt className="text-fg-2">{t("codexAutomation.autoSwitch")}</dt>
                 <dd>
-                  {o.rotate ? "开启" : "关闭"} ·{" "}
-                  {restart ? "重启 Codex" : "不重启"}
+                  {o.rotate
+                    ? t("codexAutomation.batch.on")
+                    : t("codexAutomation.batch.off")}{" "}
+                  ·{" "}
+                  {restart
+                    ? t("codexAutomation.batch.restart")
+                    : t("codexAutomation.batch.noRestart")}
                 </dd>
-                <dt className="text-fg-2">恢复目标</dt>
+                <dt className="text-fg-2">{t("codexAutomation.target")}</dt>
                 <dd>
                   {o.auto_resume
-                    ? "自动识别本机所有账号的额度中断会话"
+                    ? t("codexAutomation.batch.detect")
                     : threadName(o.resume)}
                 </dd>
-                <dt className="text-fg-2">自动续发</dt>
+                <dt className="text-fg-2">
+                  {t("codexAutomation.batch.followUp")}
+                </dt>
                 <dd className="max-h-20 overflow-y-auto whitespace-pre-wrap">
-                  {proceed ? o.resume_prompt.trim() || "尚未填写指令" : "关闭"}
+                  {proceed
+                    ? o.resume_prompt.trim() ||
+                      t("codexAutomation.batch.noPrompt")
+                    : t("codexAutomation.batch.off")}
                 </dd>
               </>
             )}
           </dl>
           {rotate && proceed && (
             <p className="text-caption leading-relaxed text-fg-2">
-              核对后将指令加入原会话队列，仅由 Codex
-              桌面端执行，失败时不会在后台补发。
+              {t("codexAutomation.batch.desktopOnly")}
             </p>
           )}
           <p className="text-caption leading-relaxed text-warning-text">
-            覆盖所选范围内的全部配置，包括已关闭的选项。
-            {includesSource
-              ? "当前编辑账号也会更新。"
-              : "当前编辑账号保持不变。"}
-            {rotate &&
-              proceed &&
-              "续发沿用桌面会话的模型、权限和工具，可能修改文件，并将上下文发送给新账号、消耗其额度。"}
-            {send && o.enabled && "定时发送会消耗各账号的额度。"}
+            {[
+              t("codexAutomation.batch.overwrite"),
+              includesSource
+                ? t("codexAutomation.batch.includesSource")
+                : t("codexAutomation.batch.excludesSource"),
+              rotate && proceed && t("codexAutomation.batch.contextWarning"),
+              send && o.enabled && t("codexAutomation.batch.sendWarning"),
+            ]
+              .filter(Boolean)
+              .join(" ")}
           </p>
         </section>
       </div>
@@ -207,11 +239,11 @@ export function CodexTimerBatch({
             role="alert"
             className="w-full break-words text-caption text-danger-text"
           >
-            {stale ? "目标账号列表已变化，请清空后重新选择。" : message}
+            {stale ? t("codexAutomation.batch.stale") : message}
           </p>
         )}
         <Button variant="neutral" disabled={saving} onClick={onBack}>
-          返回编辑
+          {t("codexAutomation.batch.back")}
         </Button>
         <Button
           disabled={saving || stale || !targets.length}
@@ -222,7 +254,9 @@ export function CodexTimerBatch({
             )
           }
         >
-          {saving ? "正在应用…" : "应用到 " + targets.length + " 个账号"}
+          {saving
+            ? t("codexAutomation.batch.applying")
+            : t("codexAutomation.batch.apply", { count: targets.length })}
         </Button>
       </DialogFooter>
     </>
