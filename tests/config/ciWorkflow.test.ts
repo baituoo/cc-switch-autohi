@@ -29,7 +29,7 @@ const workflow = parse(
     changes: { outputs: Record<string, string>; steps: Step[] };
     backend: {
       if: string;
-      strategy: { matrix: { os: string[] } };
+      strategy: { matrix: { os: string } };
       steps: Step[];
     };
     "ci-gate": { if: string; needs: string[]; steps: Step[] };
@@ -69,12 +69,9 @@ function executeStep(step: Step, env: Record<string, string>, prefix = "") {
   }
 }
 
-function runStep(step: Step, env: Record<string, string>) {
+function booleanOutputs(outputs: Record<string, string>) {
   return Object.fromEntries(
-    Object.entries(executeStep(step, env)).map(([key, value]) => [
-      key,
-      value === "true",
-    ]),
+    Object.entries(outputs).map(([key, value]) => [key, value === "true"]),
   );
 }
 
@@ -101,11 +98,12 @@ function metadataFor(patches: string, env: Record<string, string> = {}) {
   );
 }
 
-function scopeFor(
+function resolveChecks(
   files: string[],
   labels: string[] = [],
   event = "pull_request",
   patchTouchesMacos = false,
+  appleSilicon = false,
 ) {
   const changed = ["pull_request", "push"].includes(event)
     ? Object.fromEntries(
@@ -115,21 +113,32 @@ function scopeFor(
         ]),
       )
     : {};
-  return runStep(scopeStep, {
+  const { backend_os, ...scope } = executeStep(scopeStep, {
     EVENT_NAME: event,
+    MACOS_ARM64: String(appleSilicon),
     CHANGED_AREAS: JSON.stringify(changed),
     PR_LABELS: JSON.stringify(labels),
     PATCH_TOUCHES_MACOS: String(patchTouchesMacos),
   });
+  return {
+    runners: JSON.parse(backend_os) as string[],
+    scope: booleanOutputs(scope),
+  };
+}
+
+function scopeFor(...args: Parameters<typeof resolveChecks>) {
+  return resolveChecks(...args).scope;
 }
 
 function commandsFor(scope: Record<string, boolean>, os: string) {
-  return runStep(commandStep, {
-    RUNNER_OS: os,
-    MACOS_FULL: String(scope.macos_full),
-    MACOS_CLIPPY: String(scope.macos_clippy),
-    MACOS_INTEGRATION: String(scope.macos_integration),
-  });
+  return booleanOutputs(
+    executeStep(commandStep, {
+      RUNNER_OS: os,
+      MACOS_FULL: String(scope.macos_full),
+      MACOS_CLIPPY: String(scope.macos_clippy),
+      MACOS_INTEGRATION: String(scope.macos_integration),
+    }),
+  );
 }
 
 const ordinaryBackend = ["src-tauri/src/proxy/thinking_optimizer.rs"];
@@ -142,17 +151,65 @@ const fullScope = {
 };
 
 describe("CI backend scope", () => {
-  it("keeps three native platforms with an opt-in Apple silicon runner", () => {
+  it("uses the resolved runner list for the native backend matrix", () => {
     expect(workflow.on.workflow_dispatch.inputs.macos_arm64).toMatchObject({
       type: "boolean",
       default: false,
     });
-    expect(workflow.jobs.backend.strategy.matrix.os).toEqual([
-      "ubuntu-22.04",
-      "windows-2025",
-      "${{ inputs.macos_arm64 && 'macos-15' || 'macos-15-intel' }}",
-    ]);
+    expect(scopeStep.env?.EVENT_NAME).toBe("${{ github.event_name }}");
+    expect(scopeStep.env?.MACOS_ARM64).toBe("${{ inputs.macos_arm64 }}");
+    expect(workflow.jobs.changes.outputs.backend_os).toBe(
+      "${{ steps.scope.outputs.backend_os }}",
+    );
+    expect(workflow.jobs.backend.strategy.matrix.os).toBe(
+      "${{ fromJSON(needs.changes.outputs.backend_os) }}",
+    );
   });
+
+  it.each([
+    ["push", []],
+    ["pull_request", []],
+    ["pull_request", ["full-ci"]],
+    ["pull_request", ["test:macos"]],
+  ] as [string, string[]][])(
+    "keeps only Linux and Windows automatic for %s with labels %j",
+    (event, labels) => {
+      const { runners, scope } = resolveChecks(
+        ["src-tauri/src/lib.rs"],
+        labels,
+        event,
+        true,
+        true,
+      );
+      expect(scope.backend).toBe(true);
+      expect(runners).toEqual(["ubuntu-22.04", "windows-2025"]);
+    },
+  );
+
+  it.each([
+    [false, "macos-15-intel"],
+    [true, "macos-15"],
+  ] as const)(
+    "runs full macOS tests on manual dispatch (Apple silicon %s)",
+    (arm, mac) => {
+      const { runners, scope } = resolveChecks(
+        [],
+        [],
+        "workflow_dispatch",
+        false,
+        arm,
+      );
+      expect(runners).toEqual(["ubuntu-22.04", "windows-2025", mac]);
+      expect(scope).toEqual(fullScope);
+      expect(commandsFor(scope, "macOS")).toEqual({
+        run_clippy: true,
+        run_tests: false,
+        run_lib_tests: true,
+        run_integration_tests: true,
+        run_check_only: false,
+      });
+    },
+  );
 
   it.each([
     ["success", 0],
@@ -187,7 +244,7 @@ describe("CI backend scope", () => {
     );
   });
 
-  it("keeps ordinary backend PRs on the lighter platform checks", () => {
+  it("keeps automatic backend tests and classifies ordinary PRs as low impact on macOS", () => {
     const scope = scopeFor(ordinaryBackend);
     expect(scope).toEqual({
       backend: true,
@@ -228,7 +285,7 @@ describe("CI backend scope", () => {
     "src-tauri/build.rs",
     "rust-toolchain.toml",
   ])(
-    "runs macOS lib tests (skipping redundant clippy/integration) for PR %s",
+    "preserves the upstream macOS unit test classification for PR %s",
     (file) => {
       const scope = scopeFor([file]);
       expect(scope.backend).toBe(true);
@@ -254,7 +311,7 @@ describe("CI backend scope", () => {
     "tests/fixtures/mcp_connectivity_server.rs",
     "src-tauri/.config/nextest.toml",
     ".github/workflows/ci.yml",
-  ])("also runs macOS integration tests for PR %s", (file) => {
+  ])("identifies macOS integration changes for PR %s", (file) => {
     const scope = scopeFor([file]);
     expect(scope.backend).toBe(true);
     expect(scope.macos_full).toBe(true);
@@ -268,7 +325,7 @@ describe("CI backend scope", () => {
   });
 
   it.each([ordinaryBackend, ["src/App.tsx"], ["README.md"]])(
-    "full-ci overrides path filtering for %j, including macOS clippy/integration and WSL",
+    "full-ci overrides the path profile for %j without changing the automatic runners",
     (...files) => {
       const scope = scopeFor(files, ["full-ci"]);
       expect(scope).toEqual(fullScope);
@@ -311,7 +368,7 @@ describe("CI backend scope", () => {
   });
 
   it.each(["push", "schedule", "workflow_dispatch"])(
-    "%s runs all backend platform checks including macOS clippy and integration tests",
+    "%s selects the full test profile for scheduled platforms",
     (event) => {
       const scope = scopeFor(ordinaryBackend, [], event);
       expect(scope).toEqual(fullScope);
@@ -325,7 +382,7 @@ describe("CI backend scope", () => {
     },
   );
 
-  it("still skips backend on a main push with no backend changes", () => {
+  it("still skips backend on an autohi push with no backend changes", () => {
     expect(scopeFor(["README.md"], [], "push").backend).toBe(false);
   });
 

@@ -2,6 +2,12 @@
 
 本仓库独立维护 Windows x64 版本。安装包和免安装包均未进行代码签名。构建使用本仓库的配置，关闭上游应用更新，也不需要上游签名密钥或 Cloudflare 凭据。
 
+## 检查代码
+
+向 `autohi` 推送或提交 PR 时，CI 按改动范围自动执行前端、Windows 和 Linux 检查。普通提交和 PR 标签都不会申请 Mac。
+
+要运行完整的 macOS 检查，请打开 [Actions → CI](https://github.com/baituoo/cc-switch-autohi/actions/workflows/ci.yml)，点击 **Run workflow** 并选择 `autohi`。默认使用 macOS 15 Intel，勾选 **Use Apple silicon** 则使用 Apple 芯片。手动运行会检查前端和三个操作系统，其中 macOS 会执行 Clippy、单元测试和集成测试。CI 仍会拦截失败或取消的任务。此操作不会发布安装包。
+
 ## 本地打包
 
 准备 Windows x64、PowerShell 7、Visual Studio 的 C++ 桌面开发工具、Windows SDK、WebView2、Node.js、pnpm 和 Rust MSVC 工具链。版本分别参考 [.node-version](../.node-version)、[package.json](../package.json) 的 `packageManager` 和 [rust-toolchain.toml](../rust-toolchain.toml)。请在仓库根目录运行以下命令。

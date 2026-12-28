@@ -8,13 +8,13 @@ on:
   workflow_dispatch:
     inputs:
       macos_arm64:
-        description: Run the macOS 15 checks on Apple silicon
+        description: Use Apple silicon for the full macOS 15 checks (Intel by default)
         type: boolean
         default: false
 
 concurrency:
   # PR：同一个 PR 连推几次只跑最新一次，旧的直接取消。
-  # main（push / 定时 / 手动）：每次运行单独一组、从不取消，发版要求 main 上每个提交都完整跑过。
+  # autohi 的推送和手动运行各自独立，互不取消。
   # 不能让它们共用一个组再关掉 cancel：一个组只留一个排队中的运行，连推时中间的提交照样会被挤掉。
   group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -27,11 +27,10 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      # 定时 / 手动运行不过滤（过滤步骤被跳过、输出为空），一律当作两边都有改动。
-      # readme / frontend_contracts 默认 false：定时或手动运行时 frontend 已是 true，
-      # 会跑全量前端检查与测试，不需要再单独起轻量 job。
+      # 手动运行跳过路径过滤并执行完整的前后端检查，无需重复运行轻量检查。
       frontend: ${{ steps.filter.outputs.frontend || 'true' }}
       backend: ${{ steps.scope.outputs.backend }}
+      backend_os: ${{ steps.scope.outputs.backend_os }}
       wsl: ${{ steps.scope.outputs.wsl }}
       macos_full: ${{ steps.scope.outputs.macos_full }}
       macos_clippy: ${{ steps.scope.outputs.macos_clippy }}
@@ -90,11 +89,8 @@ jobs:
               - "src-tauri/build.rs"
               - "rust-toolchain.toml"
               - ".github/workflows/ci.yml"
-            # 命中 macOS 专属实现、集成测试或构建/依赖变更时，PR 自动升级为 macOS 单元测试（--lib）；
-            # 同时下面还会扫描 PR diff 中新增/修改的 target_os = "macos" / objc2，兜底新文件。
-            # 集成测试（tests/integration）仅在命中 macos_integration、打 full-ci 或 push/定时/手动时在 macOS 补跑；
-            # macOS Clippy 仅在 push/定时/手动或打 full-ci 时运行（Linux/Windows PR 已全量运行 clippy --all-targets）。
-            # 未命中时，普通 PR 在 macOS 上仅跑 cargo check --all-targets 守住编译。
+            # 保留上游 macOS 路径和 diff 识别，用于提醒维护者手动检查可能影响 Mac 的 PR。
+            # AutoHi 仅在手动执行 CI 时分配 Mac，且始终运行完整检查。
             macos_full:
               - "src-tauri/src/config.rs"
               - "src-tauri/src/agy_config.rs"
@@ -134,8 +130,7 @@ jobs:
               - "src-tauri/build.rs"
               - "rust-toolchain.toml"
               - ".github/workflows/ci.yml"
-            # PR 改动集成测试、测试夹具或 CI/nextest 配置时，在 macOS 上补跑 tests/integration；
-            # 其余 macOS PR 只跑 --lib 单元测试（避免重复编第二遍 52 万行 rlib），Linux/Windows PR 与 push: main 仍全量跑集成测试。
+            # 记录涉及 macOS 集成测试的变更，供手动检查时参考。
             macos_integration:
               - "src-tauri/tests/**"
               - "tests/fixtures/**"
@@ -145,7 +140,7 @@ jobs:
       # 实时拉取 PR 标签与 diff 中的 macOS 条件编译痕迹：
       # 1. Re-run all jobs 时 github.event.pull_request.labels 是冻结快照，必须走 API 才能读到新打的 full-ci / test:macos 标签；
       # 2. 不把 labeled 加进 on.pull_request.types，避免 labeler.yml 自动打标时误取消正在运行的 CI；
-      # 3. 兜底扫描 diff 中的 target_os = "macos" / objc2，即使新文件不在静态列表里也会升级为 macOS 全量。
+      # 3. 扫描 diff 中的 target_os = "macos" / objc2，识别静态列表外的 Mac 相关变更。
       - name: Fetch live PR labels and macOS diff guard
         id: pr_meta
         if: github.event_name == 'pull_request'
@@ -179,6 +174,7 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          MACOS_ARM64: ${{ inputs.macos_arm64 }}
           CHANGED_AREAS: ${{ toJSON(steps.filter.outputs) }}
           PR_LABELS: ${{ steps.pr_meta.outputs.labels || '[]' }}
           PATCH_TOUCHES_MACOS: ${{ steps.pr_meta.outputs.patch_touches_macos || 'false' }}
@@ -187,7 +183,7 @@ jobs:
           const fs = require('node:fs');
           const changed = JSON.parse(process.env.CHANGED_AREAS || '{}') || {};
           const labels = JSON.parse(process.env.PR_LABELS || '[]');
-          // 定时 / 手动未执行过滤时按全量处理，字符串 'false' 必须保留为 false。
+          // 手动运行时按全量处理，字符串 'false' 必须保留为 false。
           const matches = area => changed[area] !== 'false';
           const full = labels.includes('full-ci');
           const macos = full || labels.includes('test:macos');
@@ -200,6 +196,15 @@ jobs:
             macos_integration: nonPr || full || matches('macos_integration'),
             wsl: nonPr || matches('wsl') || windows,
           };
+          // Scope describes the checks for each platform. Only a manual run
+          // may allocate a Mac, even on a full-ci or test:macos pull request.
+          const runners = ['ubuntu-22.04', 'windows-2025'];
+          if (process.env.EVENT_NAME === 'workflow_dispatch') {
+            runners.push(process.env.MACOS_ARM64 === 'true' ? 'macos-15' : 'macos-15-intel');
+          } else if (!nonPr && scope.macos_full) {
+            console.log('This PR may affect macOS. Use Actions > CI > Run workflow for full Mac checks.');
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `backend_os=${JSON.stringify(runners)}\n`);
           fs.appendFileSync(process.env.GITHUB_OUTPUT,
             Object.entries(scope).map(([key, value]) => `${key}=${value}\n`).join(''));
           console.log('Backend check scope:', scope);
@@ -209,8 +214,7 @@ jobs:
     name: Frontend Checks
     runs-on: ubuntu-latest
     needs: changes
-    # PR 和 push 到 main 都按路径过滤。缓存 key 精确命中时不会重存，main 全量跑并不能
-    # 预热什么；缓存被淘汰后由每周的定时全量重建。
+    # PR 和推送到 autohi 都按路径过滤。
     if: needs.changes.outputs.frontend == 'true'
     steps:
       - name: Checkout
@@ -375,12 +379,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The hosted ARM pool repeatedly cancelled jobs before checkout.
-        # Keep the same macOS 15 checks on Intel and offer native ARM on dispatch.
-        os:
-          - ubuntu-22.04
-          - windows-2025
-          - ${{ inputs.macos_arm64 && 'macos-15' || 'macos-15-intel' }}
+        os: ${{ fromJSON(needs.changes.outputs.backend_os) }}
     steps:
       - name: Determine backend check scope
         id: scope
@@ -469,8 +468,7 @@ jobs:
       # 只缓存依赖：本仓库的 crate 每次都要重编，缓存它只会让缓存变大、恢复变慢。
       # key 自带 OS、rustc 版本和 Cargo.lock；shared-key 让 wsl2-nightly 能读到 Windows 这份。
       # backend-v3：对齐 CARGO_PROFILE_DEV_DEBUG=0 与 Linux lld 链接器后的缓存指纹。
-      # 只有 main 保存：PR 能读 main 的缓存，PR 自己存的别人读不到，三个系统一份约 3 GB，
-      # 存下来只会把 main 的缓存挤出仓库 10 GB 的配额。
+      # 只有 autohi 保存缓存，PR 复用默认分支的缓存。
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
@@ -492,7 +490,7 @@ jobs:
         if: steps.scope.outputs.run_clippy == 'true'
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
-      # 普通 PR 未命中 macos_full 路径时，在 macOS 上只做全目标类型/条件编译检查，不触发高内存全量代码生成与单测
+      # 保留上游的轻量检查命令。AutoHi 手动运行时会选择完整的 Clippy 和测试。
       - name: Check macOS compilation
         if: steps.scope.outputs.run_check_only == 'true'
         run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
@@ -503,12 +501,7 @@ jobs:
         if: steps.scope.outputs.run_tests == 'true'
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci
 
-      # macOS runner 仅 3 vCPU / 7 GB RAM：
-      # 1. 开启 CARGO_INCREMENTAL=1（Cargo 自动将 dev/test codegen-units 从 16 放开到 256），
-      #    在实测 macos-15 暖依赖缓存下冷编 --lib 从 4m24s 降至 3m42s 且 vm.swapusage=0；
-      # 2. 按 --lib 与 --test '*' 两段拆分执行，取代旧的 Prebuild --lib --no-run + 全量 nextest，
-      #    既严格串行化 cc_switch_lib (--test) 与 cc_switch_lib (rlib) 防 7 GB swap，
-      #    又消除 --no-run 后二次调用触发的重复编译，并让常规 macOS PR 跳过重复的 rlib + 集成测试编译。
+      # 手动 macOS 检查分两段运行单元测试和集成测试，降低 Apple 芯片机器上的峰值内存。
       - name: Run macOS lib tests
         if: steps.scope.outputs.run_lib_tests == 'true'
         env:
@@ -522,7 +515,7 @@ jobs:
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci --test '*'
 
       # WSL2 契约测试并入 Windows backend，直接复用 nextest 刚编好的 cc_switch_lib 测试二进制，
-      # PR 命中 wsl 路径或 full-ci/test:windows 标签时触发，push/定时/手动必跑。
+      # PR 命中 wsl 路径或 full-ci/test:windows 标签时触发，推送和手动启动后端检查时必跑。
       - name: Setup WSL2
         if: runner.os == 'Windows' && needs.changes.outputs.wsl == 'true'
         uses: Vampire/setup-wsl@d1da7f2c0322a5ee4f24975344f67fc0f5baf364 # v7
