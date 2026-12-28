@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | 繁體中文 | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [更新日誌](CHANGELOG.md)
 
-**8.2.0 · Windows x64** · [AutoHi 原始碼（autohi 分支）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**8.3.0 · Windows x64** · [AutoHi 原始碼（autohi 分支）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
 這是以 [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/blob/v4.0.59/README_ZH-TW.md) 為基礎、由 baituoo 獨立維護的非官方分支。CC Switch 原團隊與 OpenAI 均未為此分支背書。
 

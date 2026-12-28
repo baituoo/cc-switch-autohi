@@ -33,6 +33,9 @@ pub struct Timer {
     last_at: i64,
     options: Options,
     recovery: Vec<recovery::Report>,
+    // Ephemeral UI hint only. Zero means a recheck without a known wake time.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    wait_wake_at: Option<i64>,
     // Last submitted turn per thread. Kept separately from the latest UI
     // batch so a restart or another account switching cannot replay it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -327,6 +330,7 @@ pub fn start_hi_timers(manager: Arc<CodexOAuthManager>, app: tauri::AppHandle) -
                             t.last_at = now;
                         }
                         t.status = status.into();
+                        t.wait_wake_at = None;
                         t.next = now
                             + if t.options.rotate {
                                 delay.min(90)
@@ -417,7 +421,7 @@ async fn rotate(
     id: &str,
     o: &Options,
 ) -> Result<(&'static str, i64), ()> {
-    let _guard = s.1.lock().await;
+    let guard = s.1.lock().await;
     if active(s).as_deref() != Some(id) {
         return Ok(("standby", 90));
     }
@@ -495,7 +499,7 @@ async fn rotate(
         m.set_default_account(&other).await.map_err(|_| ())?;
         log::info!("Codex timer: verified account change");
         if let Some(plan) = plan {
-            let event = recovery::run(s, m, id, &other, o, plan).await;
+            let event = recovery::run(s, m, id, &other, o, plan, guard).await;
             log::info!("Codex recovery: batch outcome={event}");
             return Ok((event, 120));
         }

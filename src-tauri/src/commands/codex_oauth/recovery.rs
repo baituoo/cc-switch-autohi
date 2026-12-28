@@ -5,7 +5,11 @@ use desktop::Client;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+mod activity;
+
 const RECENT: i64 = 600;
+const IDLE_LIMIT: Duration = Duration::from_secs(600);
+const FINISH_LIMIT: Duration = Duration::from_secs(1800);
 const QUOTA: &str = "usageLimitExceeded";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -90,15 +94,38 @@ impl Job {
 
 #[derive(Default)]
 pub(super) struct Plan {
+    // Keep the discovery window fixed while waiting, even for long sleeps.
+    since: i64,
     jobs: Vec<Job>,
     unread: Vec<String>,
     incomplete: bool,
     live: bool,
+    // Only turns already running before the switch may join this batch later.
+    live_turns: BTreeMap<String, String>,
     // A pinned conversation may already be complete. Still open it, but
     // do not enqueue anything. Automatic mode never invents a target.
     pinned: Option<String>,
 }
 impl Plan {
+    fn recent() -> Self {
+        Self {
+            since: Utc::now().timestamp() - RECENT,
+            ..Self::default()
+        }
+    }
+    fn collect_late_failures(&mut self, current: &Plan) {
+        if self.pinned.is_some() {
+            return;
+        }
+        for job in &current.jobs {
+            if self.live_turns.get(&job.thread) == Some(&job.turn)
+                && !self.jobs.iter().any(|known| known.thread == job.thread)
+            {
+                self.jobs.push(job.clone());
+            }
+        }
+        self.sort();
+    }
     fn target(&self) -> Option<&str> {
         self.pinned
             .as_deref()
@@ -140,7 +167,11 @@ async fn latest(client: &mut Client, id: &str) -> Result<Option<Job>, ()> {
         .transpose()
 }
 
-async fn scan(client: &mut Client, plan: &mut Plan) -> Result<(), ()> {
+async fn scan(
+    client: &mut Client,
+    plan: &mut Plan,
+    watched: &BTreeMap<String, String>,
+) -> Result<(), ()> {
     let mut seen = HashSet::new();
     let mut cursor = Value::Null;
     // Include local desktop history even when the user opened the project
@@ -155,33 +186,46 @@ async fn scan(client: &mut Client, plan: &mut Plan) -> Result<(), ()> {
                 }),
             )
             .await?;
-        let now = Utc::now().timestamp();
         let mut end = false;
         for t in page["data"].as_array().ok_or(())? {
             if !desktop_thread(t) {
                 continue;
             }
-            if t["updatedAt"].as_i64().is_some_and(|v| v < now - RECENT) {
+            let id = t["id"].as_str().ok_or(())?;
+            let active = t["status"]["type"] == "active";
+            if !active
+                && !watched.contains_key(id)
+                && t["updatedAt"].as_i64().is_some_and(|v| v < plan.since)
+            {
                 end = true;
                 continue;
             }
-            let id = t["id"].as_str().ok_or(())?;
             if !seen.insert(id.to_string()) {
                 continue;
             }
-            if t["status"]["type"] == "active" {
+            if active {
                 plan.live = true;
+                if let Ok(Some(job)) = latest(client, id).await {
+                    plan.live_turns.insert(job.thread, job.turn);
+                }
                 continue;
             }
             match latest(client, id).await {
-                Ok(Some(job)) if job.busy() => plan.live = true,
+                Ok(Some(job)) if job.busy() => {
+                    plan.live = true;
+                    plan.live_turns.insert(job.thread, job.turn);
+                }
                 Ok(Some(job)) if job.eligible(true, Utc::now().timestamp()) => plan.jobs.push(job),
+                Ok(None) if watched.contains_key(id) => plan.unread.push(id.to_owned()),
                 Ok(_) => {}
                 Err(()) => plan.unread.push(id.to_owned()),
             }
         }
         cursor = page["nextCursor"].clone();
-        if end || !cursor.is_string() {
+        if !cursor.is_string() || (end && watched.keys().all(|id| seen.contains(id))) {
+            // A disappeared active thread is not evidence of an idle desktop.
+            plan.unread
+                .extend(watched.keys().filter(|id| !seen.contains(*id)).cloned());
             return Ok(());
         }
     }
@@ -189,13 +233,13 @@ async fn scan(client: &mut Client, plan: &mut Plan) -> Result<(), ()> {
 }
 
 pub(super) async fn discover(o: &Options) -> Result<Plan, &'static str> {
-    let mut plan = Plan::default();
+    let mut plan = Plan::recent();
     if o.auto_resume {
         // Let simultaneous failures be written to disk before taking the snapshot.
         tokio::time::sleep(Duration::from_secs(3)).await;
         let scan_local = async {
             let mut reader = Client::connect().await?;
-            scan(&mut reader, &mut plan).await
+            scan(&mut reader, &mut plan, &BTreeMap::new()).await
         };
         plan.incomplete = !matches!(
             tokio::time::timeout(Duration::from_secs(45), scan_local).await,
@@ -374,28 +418,52 @@ impl Batch<'_> {
             .ok_or("unverified")
     }
 
-    // Only watch the exact turn whose userMessage was matched. Never stop a
-    // running desktop task, even if the user changes accounts or quits here.
-    async fn finish(&self, client: &mut Client, job: Job) -> &'static str {
-        if let Some(state) = outcome(&job) {
-            return state;
-        }
-        let end = tokio::time::Instant::now() + Duration::from_secs(1800);
-        while tokio::time::Instant::now() < end {
-            tokio::time::sleep(Duration::from_secs(4)).await;
+    // Watch all confirmed starts with one read-only client. This runs after
+    // the last handoff, outside the switch lock. Never stop a desktop task.
+    async fn monitor(&self, mut running: Vec<Job>, mut all_ok: bool) -> &'static str {
+        let mut reader = None;
+        let end = tokio::time::Instant::now() + FINISH_LIMIT;
+        while !running.is_empty() {
             if self.check_account().is_err() {
+                for job in &running {
+                    report(self.scheduler, self.source, job, "unverified");
+                }
                 return "unverified";
             }
-            match latest(client, &job.thread).await {
-                Ok(Some(current)) if current.turn == job.turn => {
-                    if let Some(state) = outcome(&current) {
-                        return state;
+            if tokio::time::Instant::now() >= end {
+                for job in &running {
+                    report(self.scheduler, self.source, job, "timeout");
+                }
+                return "partial";
+            }
+            if reader.is_none() {
+                reader = Client::connect().await.ok();
+            }
+            if let Some(client) = &mut reader {
+                let mut pending = Vec::new();
+                for job in running {
+                    let state = match latest(client, &job.thread).await {
+                        Ok(Some(current)) if current.turn == job.turn => outcome(&current),
+                        _ => Some("unconfirmed"),
+                    };
+                    if let Some(state) = state {
+                        all_ok &= state == "completed";
+                        report(self.scheduler, self.source, &job, state);
+                    } else {
+                        pending.push(job);
                     }
                 }
-                _ => return "unconfirmed",
+                running = pending;
+            }
+            if !running.is_empty() {
+                tokio::time::sleep(Duration::from_secs(4)).await;
             }
         }
-        "timeout"
+        if all_ok {
+            "batch_done"
+        } else {
+            "partial"
+        }
     }
 
     // Hand off one instruction. The private process only talks to the queue
@@ -452,7 +520,7 @@ impl Batch<'_> {
         }
     }
 
-    async fn dispatch(&mut self, job: &Job) -> Result<&'static str, &'static str> {
+    async fn dispatch(&mut self, job: &Job) -> Result<Job, &'static str> {
         let s = self.scheduler;
         self.check_account()?;
         if s.0
@@ -495,10 +563,7 @@ impl Batch<'_> {
         };
         report(s, self.source, job, "submitted");
         let result = match self.handoff(&mut client, job, &message, &queued_id).await {
-            Ok(started) => {
-                report(s, self.source, job, "running");
-                self.finish(&mut client, started).await
-            }
+            Ok(started) => started,
             Err(reason) => {
                 log::warn!("Codex recovery: desktop handoff not confirmed ({reason})");
                 client.close().await;
@@ -579,31 +644,105 @@ fn stop_queue(s: &Scheduler, id: &str, state: &str, event: &'static str) -> &'st
     event
 }
 
-async fn safe_to_exit(plan: &Plan) -> bool {
-    if plan.live || plan.incomplete() {
-        return false;
-    }
-    // The switch can take several seconds. Check once more before requesting
-    // shutdown so a user who just started a turn keeps their desktop process.
-    // Never add jobs discovered under the new login to the original batch.
-    let verify = async {
-        let mut reader = Client::connect().await?;
-        let mut current = Plan::default();
-        scan(&mut reader, &mut current).await?;
-        if let Some(id) = plan.pinned.as_deref() {
-            let Some(job) = latest(&mut reader, id).await? else {
-                return Ok::<_, ()>(false);
-            };
-            if job.busy() {
-                return Ok(false);
-            }
-        }
-        Ok(!current.live && !current.incomplete())
+// A wake time is a hint for scheduling a fresh check, never permission to exit.
+// A long sleep can end early, and a new sleep may start in the same turn.
+fn next_check(deadlines: &[i64], now_ms: i64) -> (Duration, i64) {
+    let Some(&wake) = deadlines.iter().filter(|&&t| t > now_ms).min() else {
+        return (Duration::from_secs(5), 0);
     };
-    matches!(
-        tokio::time::timeout(Duration::from_secs(20), verify).await,
-        Ok(Ok(true))
-    )
+    let delay = (wake.saturating_sub(now_ms) as u64).min(15_000);
+    (Duration::from_millis(delay + 250), wake)
+}
+
+async fn refresh(plan: &Plan) -> Result<Plan, ()> {
+    let mut reader = Client::connect().await?;
+    let mut current = Plan {
+        since: plan.since,
+        ..Default::default()
+    };
+    scan(&mut reader, &mut current, &plan.live_turns).await?;
+    if let Some(id) = plan.pinned.as_deref() {
+        let job = latest(&mut reader, id).await?.ok_or(())?;
+        if job.busy() {
+            current.live = true;
+            current.live_turns.insert(job.thread, job.turn);
+        }
+    }
+    Ok(current)
+}
+
+async fn wait_for_idle(
+    s: &Scheduler,
+    m: &CodexOAuthManager,
+    id: &str,
+    other: &str,
+    plan: &mut Plan,
+    proceed: bool,
+) -> Result<(), &'static str> {
+    if plan.incomplete() {
+        return Err("scan_failed");
+    }
+    let until = tokio::time::Instant::now() + IDLE_LIMIT;
+    let mut last_error = "desktop_busy";
+    let mut waiting = false;
+    loop {
+        if !still_active(s, other) {
+            return Err("unverified");
+        }
+        if tokio::time::Instant::now() >= until {
+            return Err(last_error);
+        }
+        let check = tokio::time::timeout(Duration::from_secs(20), refresh(plan));
+        let mut wake_times = Vec::new();
+        match tokio::time::timeout_at(until, check).await {
+            Ok(Ok(Ok(current))) if !current.incomplete() => {
+                let before = plan.jobs.len();
+                plan.collect_late_failures(&current);
+                if plan.jobs.len() != before {
+                    log::info!(
+                        "Codex recovery: additional quota failures={}, total={}",
+                        plan.jobs.len() - before,
+                        plan.jobs.len()
+                    );
+                    if !begin(s, id, plan, proceed) {
+                        return Err("recovery_aborted");
+                    }
+                }
+                if !current.live {
+                    if waiting {
+                        // Scan once more after the network lookup in case
+                        // another desktop turn started in the meantime.
+                        if !desktop::matches_account(m, other).await {
+                            return Err("unverified");
+                        }
+                        waiting = false;
+                        continue;
+                    }
+                    log::info!(
+                        "Codex recovery: desktop idle, rechecked {} candidate(s)",
+                        plan.jobs.len()
+                    );
+                    return Ok(());
+                }
+                last_error = "desktop_busy";
+                wake_times = activity::deadlines(&current.live_turns).await;
+            }
+            _ => last_error = "scan_failed",
+        }
+        let (delay, wake) = next_check(&wake_times, Utc::now().timestamp_millis());
+        let changed = {
+            let mut map = s.0.lock().unwrap();
+            let timer = map.get_mut(id).ok_or("recovery_aborted")?;
+            timer.wait_wake_at.replace(wake) != Some(wake)
+        };
+        if changed {
+            let remaining = wake.saturating_sub(Utc::now().timestamp_millis()).max(0);
+            log::info!("Codex recovery: waiting for idle, reason={last_error}, next known wake in {remaining} ms (0=unknown)");
+        }
+        waiting = true;
+        let next = (tokio::time::Instant::now() + delay).min(until);
+        tokio::time::sleep_until(next).await;
+    }
 }
 
 pub(super) async fn run(
@@ -612,43 +751,82 @@ pub(super) async fn run(
     id: &str,
     other: &str,
     o: &Options,
-    plan: Plan,
+    mut plan: Plan,
+    guard: tokio::sync::MutexGuard<'_, ()>,
 ) -> &'static str {
+    // The timer watchdog must not cancel a recovery during a long sleep.
     if !begin(s, id, &plan, o.proceed) {
         return "recovery_aborted";
     }
-    let send = o.proceed && !plan.jobs.is_empty();
-    let allow_exit = safe_to_exit(&plan).await;
+    let idle = wait_for_idle(s, m, id, other, &mut plan, o.proceed).await;
+    if let Some(timer) = s.0.lock().unwrap().get_mut(id) {
+        timer.wait_wake_at = None;
+    }
+    if let Err(reason) = idle {
+        let state = match reason {
+            "scan_failed" => "read_failed",
+            "recovery_aborted" => "aborted",
+            _ => reason,
+        };
+        return stop_queue(s, id, state, reason);
+    }
     if !still_active(s, other) {
         return stop_queue(s, id, "unverified", "unverified");
     }
-    if send && !allow_exit {
-        return stop_queue(s, id, "desktop_busy", "desktop_busy");
-    }
-    let pending = match desktop::prepare_restart(plan.target(), allow_exit).await {
+    let pending = match desktop::prepare_restart(plan.target(), true).await {
         Ok(launch) => launch,
         Err(()) => return stop_queue(s, id, "restart_failed", "restart_failed"),
     };
-    if send {
+    if o.proceed && !plan.jobs.is_empty() {
         if pending.wait_for_exit().await.is_err() {
             return stop_queue(s, id, "desktop_busy", "desktop_busy");
         }
-        // Do not navigate to a thread with an existing queue if no handoff
-        // is made. Restore just the app when all jobs were skipped.
-        let mut opened = false;
-        let result = run_queue(s, m, id, other, o, &plan, &mut opened).await;
-        if !opened && desktop::open_thread(None).await.is_err() {
+        // Restore the app even if all handoffs have to be skipped.
+        let expected = if !still_active(s, other) || !desktop::matches_account(m, other).await {
+            Err("unverified")
+        } else {
+            m.chatgpt_account_id_for_account(other)
+                .await
+                .map_err(|_| "account_failed")
+        };
+        let expected = match expected {
+            Ok(account) => account,
+            Err(reason) => {
+                let result = stop_queue(s, id, reason, "unverified");
+                return if desktop::open_thread(None).await.is_ok() {
+                    result
+                } else {
+                    "open_failed"
+                };
+            }
+        };
+        let mut batch = Batch {
+            scheduler: s,
+            source: id,
+            target: other,
+            expected: &expected,
+            options: o,
+            opened: false,
+        };
+        let outcome = run_queue(
+            &plan.jobs,
+            async |job| batch.dispatch(job).await,
+            |job, state| report(s, id, job, state),
+        )
+        .await;
+        if !batch.opened && desktop::open_thread(None).await.is_err() {
             return "open_failed";
         }
-        return result;
+        drop(guard);
+        return match outcome {
+            Ok((running, all_ok)) => batch.monitor(running, all_ok).await,
+            Err(reason) => stop_queue(s, id, reason, "unverified"),
+        };
     }
     let launch = match pending.open().await {
         Ok(launch) => launch,
         Err(()) => return "open_failed",
     };
-    if plan.jobs.is_empty() && plan.incomplete() {
-        return "scan_failed";
-    }
     if plan.target().is_none() {
         return "no_match";
     }
@@ -661,49 +839,38 @@ pub(super) async fn run(
     }
 }
 
+// Delivery is ordered, execution is independent. Only a global identity
+// failure stops the rest of the batch. Never retry an uncertain handoff.
 async fn run_queue(
-    s: &Scheduler,
-    m: &CodexOAuthManager,
-    id: &str,
-    other: &str,
-    o: &Options,
-    plan: &Plan,
-    opened: &mut bool,
-) -> &'static str {
-    if !still_active(s, other) || !desktop::matches_account(m, other).await {
-        return stop_queue(s, id, "unverified", "unverified");
-    }
-    let Ok(expected) = m.chatgpt_account_id_for_account(other).await else {
-        return stop_queue(s, id, "account_failed", "unverified");
-    };
-    let mut batch = Batch {
-        scheduler: s,
-        source: id,
-        target: other,
-        expected: &expected,
-        options: o,
-        opened: false,
-    };
-    let mut all_ok = !plan.incomplete();
-    for job in &plan.jobs {
-        report(s, id, job, "checking");
-        let state = batch.dispatch(job).await.unwrap_or_else(|reason| reason);
-        *opened = batch.opened;
-        report(s, id, job, state);
-        all_ok &= state == "completed";
-        match state {
-            "unverified" | "account_failed" => return stop_queue(s, id, state, "unverified"),
-            "unconfirmed" | "queue_pending" | "timeout" | "quota" | "open_failed" => {
-                return stop_queue(s, id, "aborted", "partial")
+    jobs: &[Job],
+    mut dispatch: impl AsyncFnMut(&Job) -> Result<Job, &'static str>,
+    mut notify: impl FnMut(&Job, &'static str),
+) -> Result<(Vec<Job>, bool), &'static str> {
+    let mut running = Vec::new();
+    let mut all_ok = true;
+    for job in jobs {
+        notify(job, "checking");
+        let state = match dispatch(job).await {
+            Ok(started) => {
+                notify(job, "running");
+                let Some(state) = outcome(&started) else {
+                    running.push(started);
+                    continue;
+                };
+                state
             }
-            _ => {}
+            Err(reason) => reason,
+        };
+        notify(job, state);
+        all_ok &= state == "completed";
+        if matches!(state, "unverified" | "account_failed") {
+            for active in &running {
+                notify(active, "unverified");
+            }
+            return Err(state);
         }
     }
-    if all_ok {
-        "batch_done"
-    } else {
-        "partial"
-    }
+    Ok((running, all_ok))
 }
 
 #[cfg(test)]
@@ -719,6 +886,49 @@ mod tests {
             }),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn waiting_preserves_the_first_failure_and_collects_only_the_original_live_turn() {
+        let mut plan = Plan {
+            jobs: vec![quota_job("first", 10)],
+            live_turns: BTreeMap::from([
+                ("late".into(), "original".into()),
+                ("manual".into(), "older".into()),
+            ]),
+            ..Default::default()
+        };
+        let current = Plan {
+            jobs: vec![
+                quota_job("unrelated", 1001),
+                quota_job("manual", 1002),
+                quota_job("late", 1003),
+            ],
+            ..Default::default()
+        };
+        plan.collect_late_failures(&current);
+        plan.collect_late_failures(&current);
+        assert_eq!(plan.jobs, [quota_job("first", 10), quota_job("late", 1003)]);
+        let mut pinned = Plan {
+            pinned: Some("first".into()),
+            live_turns: plan.live_turns,
+            ..Default::default()
+        };
+        pinned.collect_late_failures(&current);
+        assert!(pinned.jobs.is_empty());
+    }
+
+    #[test]
+    fn rechecks_near_the_first_wake_and_polls_for_early_wakes() {
+        assert_eq!(
+            next_check(&[2000, 1000, 1500], 1000),
+            (Duration::from_millis(750), 1500)
+        );
+        assert_eq!(next_check(&[1000, 999], 1000), (Duration::from_secs(5), 0));
+        assert_eq!(
+            next_check(&[148000], 1000),
+            (Duration::from_millis(15250), 148000)
+        );
     }
 
     #[test]
@@ -747,6 +957,67 @@ mod tests {
             assert!(!job.eligible(true, 1000));
         }
         assert!(Job::parse("b", &json!({"status":"failed"})).is_none());
+    }
+
+    #[tokio::test]
+    async fn hands_off_the_next_thread_while_the_first_is_still_running() {
+        let jobs = [
+            quota_job("a", 100),
+            quota_job("b", 101),
+            quota_job("c", 102),
+        ];
+        let mut events = Vec::new();
+        let (running, all_ok) = run_queue(
+            &jobs,
+            async |job| {
+                if job.thread == "b" {
+                    return Err("unconfirmed");
+                }
+                Ok(Job {
+                    thread: job.thread.clone(),
+                    turn: format!("new-{}", job.thread),
+                    status: "inProgress".into(),
+                    quota: false,
+                    ended: None,
+                })
+            },
+            |job, state| events.push(format!("{}:{state}", job.thread)),
+        )
+        .await
+        .unwrap();
+        assert!(!all_ok);
+        assert_eq!(
+            events,
+            [
+                "a:checking",
+                "a:running",
+                "b:checking",
+                "b:unconfirmed",
+                "c:checking",
+                "c:running"
+            ]
+        );
+        assert_eq!(
+            running.iter().map(|j| j.turn.as_str()).collect::<Vec<_>>(),
+            ["new-a", "new-c"]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unverified_account_stops_all_further_submissions() {
+        let jobs = [quota_job("a", 100), quota_job("b", 101)];
+        let mut submissions = Vec::new();
+        let result = run_queue(
+            &jobs,
+            async |job| {
+                submissions.push(job.thread.clone());
+                Err("unverified")
+            },
+            |_, _| {},
+        )
+        .await;
+        assert_eq!(result, Err("unverified"));
+        assert_eq!(submissions, ["a"]);
     }
 
     #[test]

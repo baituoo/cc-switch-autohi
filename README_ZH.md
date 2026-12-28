@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文 | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [更新记录](CHANGELOG.md)
 
-**基于 [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/tree/v4.0.59) 的 Windows x64 非官方分支。** AutoHi 8.2.0 由 [baituoo](https://github.com/baituoo) 独立维护，在原有授权中心增加 Codex 账号自动化功能。与 CC Switch 原团队及 OpenAI 无隶属关系。
+**基于 [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/tree/v4.0.59) 的 Windows x64 非官方分支。** AutoHi 8.3.0 由 [baituoo](https://github.com/baituoo) 独立维护，在原有授权中心增加 Codex 账号自动化功能。与 CC Switch 原团队及 OpenAI 无隶属关系。
 
 [中文操作指南](docs/AUTOHI.md) · [编译和打包](docs/AUTOHI_RELEASE.md) · [本分支发布页](https://github.com/baituoo/cc-switch-autohi/releases) · [原版使用说明](https://github.com/farion1231/cc-switch/blob/v4.0.59/README_ZH.md)
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | 账号的五小时额度刷新 | 各账号独立检查，符合条件时发送自定义消息，默认 `hi`。选择临时消息时，后台账号也可发送，当前账号保持不变。 |
 | 当前账号额度耗尽 | 从参与轮换的直连账号中选择五小时和周额度均可用的账号。暂无候选时继续检查。 |
-| 切号后需要接着工作 | 尝试正常重启 Codex 桌面端。可选定一个会话，也可自动识别近期因额度失败的多个会话，依次排队续发，默认内容为「继续」。 |
+| 切号后需要接着工作 | 等待桌面任务空闲后尝试正常重启 Codex。可指定一个会话，也可自动识别近期因额度中断的多个会话。确认一个任务启动后即续发下一个，默认内容为「继续」。 |
 | 多个账号需要相同设置 | 多选账号并预览覆盖范围。可只应用定时发送、只应用切号与恢复，或同时应用两者。 |
 
 定时消息可以选择模型、思考强度和会话。**切号后的续发只交给 Codex 桌面端执行**，沿用会话实际生效的模型和权限。软件定期检查服务端返回的额度。消息会消耗用量，额度窗口的起算时间由服务端决定。
@@ -32,7 +32,7 @@ pnpm typecheck
 pwsh -File scripts/package-autohi.ps1
 ```
 
-产物位于 `release/8.2.0/`，开发调试可运行 `pnpm dev`。
+产物位于 `release/8.3.0/`，开发调试可运行 `pnpm dev`。
 
 ## 数据与权限
 

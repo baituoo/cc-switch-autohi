@@ -1,5 +1,12 @@
 # Changelog
 
+## AutoHi 8.3.0 · Windows x64
+
+- Wait for active Codex desktop tasks before requesting a normal restart. AutoHi shows the earliest known wake time and checks again for early wakes and repeated sleeps. If the desktop stays busy for ten minutes, AutoHi leaves it running.
+- Keep the original recovery list and include a previously running turn if it later reports a quota failure. Skip unrelated turns and conversations that already have new input.
+- Resume interrupted conversations in order. Once Codex confirms that an instruction started, AutoHi can submit the next one. It tracks the results separately and stops sending if the account identity changes.
+- Keep automatic Windows and Linux checks on pushes and pull requests. Run the full macOS checks manually from GitHub Actions.
+
 ## AutoHi 8.2.0 · Windows x64
 
 First public source version of the [unofficial fork](NOTICE.md), based on CC Switch v4.0.59.

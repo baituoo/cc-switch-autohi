@@ -507,6 +507,31 @@ it("distinguishes failed, deferred and withdrawn desktop instructions without cl
   expect(results).not.toHaveTextContent(/已完成|已启动|已提交/);
 });
 
+it("shows a future wake time while waiting, without implying a restart", async () => {
+  const wake = Date.now() + 147000;
+  await editAuto(() => ({
+    status: "recovering",
+    last_event: "recovering",
+    wait_wake_at: wake,
+  }));
+  const time = new Date(wake).toLocaleTimeString("zh", { hour12: false });
+  expect(screen.getByText(/预计最早于/)).toHaveTextContent(time);
+  expect(screen.queryByText("正在按顺序恢复会话")).not.toBeInTheDocument();
+});
+
+it.each([0, 1])(
+  "falls back to an idle recheck for wake time %s",
+  async (wake) => {
+    await editAuto(() => ({
+      status: "recovering",
+      last_event: "recovering",
+      wait_wake_at: wake,
+    }));
+    expect(screen.getByText(/正在复查桌面任务/)).toBeVisible();
+    expect(screen.queryByText(/预计最早于/)).not.toBeInTheDocument();
+  },
+);
+
 it("separates desktop queue submission from confirmed task start", async () => {
   await editAuto(() => ({
     recovery: [

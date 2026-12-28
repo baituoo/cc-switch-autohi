@@ -2,7 +2,7 @@
 
 English | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
 
-**Unofficial Windows x64 fork of [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/tree/v4.0.59).** AutoHi 8.2.0 adds opt-in Codex automation to the existing account manager. It is independently maintained by [baituoo](https://github.com/baituoo) and is unaffiliated with the upstream team and OpenAI.
+**Unofficial Windows x64 fork of [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/tree/v4.0.59).** AutoHi 8.3.0 adds opt-in Codex automation to the existing account manager. It is independently maintained by [baituoo](https://github.com/baituoo) and is unaffiliated with the upstream team and OpenAI.
 
 [中文操作指南](docs/AUTOHI.md) · [Build and packaging](docs/AUTOHI_RELEASE.md) · [Fork releases](https://github.com/baituoo/cc-switch-autohi/releases) · [Upstream manual](https://github.com/farion1231/cc-switch/blob/v4.0.59/README.md)
 
@@ -12,7 +12,7 @@ English | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日�
 | --- | --- |
 | An account enters a fresh five-hour window | Send a configurable message (default `hi`). Temporary messages can run for an inactive account without changing the active account. |
 | The active account runs out of quota | Switch to another participating direct account with usable five-hour and weekly quota. If none qualifies, keep checking. |
-| A switch interrupts your work | Request a normal Codex desktop restart. Reopen a selected thread or detect recent quota failures and queue a follow-up in each eligible thread, in order. The default prompt is `继续`. |
+| A switch interrupts your work | Wait for Codex desktop to become idle and request a normal restart. Reopen a selected thread or resume recent quota failures in order. Each confirmed start lets the next thread proceed. The default prompt is `继续`. |
 | Several accounts need the same setup | Preview changes and apply timer settings, switching and recovery settings, or both to selected accounts. |
 
 Choose a model, reasoning effort and optional thread for scheduled messages. **Recovery uses Codex desktop only** and follows the permissions, approval settings and model in that session. The scheduler checks reported usage periodically. Sending a message consumes quota and cannot guarantee when a service window starts.
@@ -32,7 +32,7 @@ pnpm typecheck
 pwsh -File scripts/package-autohi.ps1
 ```
 
-Packages and checksums are written to `release/8.2.0/`. Use `pnpm dev` for development.
+Packages and checksums are written to `release/8.3.0/`. Use `pnpm dev` for development.
 
 ## Data and permissions
 

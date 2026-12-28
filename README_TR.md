@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | Türkçe | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
 
-**8.2.0 · Windows x64** · [AutoHi kaynak kodu (autohi dalı)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**8.3.0 · Windows x64** · [AutoHi kaynak kodu (autohi dalı)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
 AutoHi, [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/blob/v4.0.59/README_TR.md) temel alınarak oluşturulmuş, bakımı baituoo tarafından bağımsız olarak yürütülen gayriresmî bir çatallamadır. CC Switch ekibi veya OpenAI tarafından onaylanmamıştır.
 

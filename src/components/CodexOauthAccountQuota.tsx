@@ -63,6 +63,7 @@ type Timer = {
   options: CodexAutomationOptions;
   last_event?: string;
   last_at?: number;
+  wait_wake_at?: number;
   recovery?: Recovery[];
 };
 const resumePromptLimit = 2000;
@@ -474,9 +475,19 @@ function HiToggle({
           minute: "2-digit",
         })
       : "";
+  const wakeAt =
+    timer?.status === "recovering" ? timer.wait_wake_at : undefined;
   const last =
-    timer?.last_event &&
-    t(`codexAutomation.event.${timer.last_event}`, { defaultValue: "" });
+    wakeAt !== undefined
+      ? wakeAt > Date.now()
+        ? t("codexAutomation.expectedWake", {
+            time: new Date(wakeAt).toLocaleTimeString(i18n.language, {
+              hour12: false,
+            }),
+          })
+        : t("codexAutomation.waitingForIdle")
+      : timer?.last_event &&
+        t(`codexAutomation.event.${timer.last_event}`, { defaultValue: "" });
   const lastTime = timer?.last_at
     ? new Date(timer.last_at * 1000).toLocaleString(i18n.language, {
         month: "2-digit",
@@ -488,9 +499,11 @@ function HiToggle({
     : "";
   const summary = readFailed
     ? t("codexAutomation.readFailed")
-    : timer?.status
-      ? t(`codexAutomation.status.${timer.status}`, { defaultValue: when })
-      : when;
+    : wakeAt !== undefined
+      ? t("codexAutomation.waiting")
+      : timer?.status
+        ? t(`codexAutomation.status.${timer.status}`, { defaultValue: when })
+        : when;
   const charCount = Array.from(draft?.resume_prompt ?? "").length;
   return (
     <div

@@ -1,0 +1,19 @@
+{
+  "version": "8.3.0",
+  "items": [
+    {
+      "type": "fix",
+      "zh": "确认一个会话启动后即续发下一个，长任务不再挡住后续会话",
+      "zh-TW": "確認一個對話啟動後即續發下一個，長時間工作不再阻擋其他對話",
+      "en": "Resume the next thread as soon as the previous one starts, even for long-running tasks",
+      "ja": "長時間の処理でも、開始を確認したら次の会話を再開"
+    },
+    {
+      "type": "improve",
+      "zh": "切号后等待桌面任务空闲，显示预计唤醒时间并补查稍后中断的任务",
+      "zh-TW": "切換帳號後等候桌面閒置，顯示預計喚醒時間並檢查稍後中斷的工作",
+      "en": "Show expected wake times and recheck delayed quota failures before restarting Codex",
+      "ja": "復帰予定時刻を表示し、再起動前に遅れて上限に達した処理も再確認"
+    }
+  ]
+}
