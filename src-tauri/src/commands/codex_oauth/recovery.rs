@@ -519,6 +519,20 @@ impl Batch<'_> {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }
+}
+
+trait Delivery: Send {
+    fn dispatch(
+        &mut self,
+        job: &Job,
+    ) -> impl std::future::Future<Output = Result<Job, &'static str>> + Send;
+    fn notify(&mut self, job: &Job, state: &'static str);
+}
+
+impl Delivery for Batch<'_> {
+    fn notify(&mut self, job: &Job, state: &'static str) {
+        report(self.scheduler, self.source, job, state);
+    }
 
     async fn dispatch(&mut self, job: &Job) -> Result<Job, &'static str> {
         let s = self.scheduler;
@@ -808,12 +822,7 @@ pub(super) async fn run(
             options: o,
             opened: false,
         };
-        let outcome = run_queue(
-            &plan.jobs,
-            async |job| batch.dispatch(job).await,
-            |job, state| report(s, id, job, state),
-        )
-        .await;
+        let outcome = run_queue(&plan.jobs, &mut batch).await;
         if !batch.opened && desktop::open_thread(None).await.is_err() {
             return "open_failed";
         }
@@ -843,16 +852,15 @@ pub(super) async fn run(
 // failure stops the rest of the batch. Never retry an uncertain handoff.
 async fn run_queue(
     jobs: &[Job],
-    mut dispatch: impl AsyncFnMut(&Job) -> Result<Job, &'static str>,
-    mut notify: impl FnMut(&Job, &'static str),
+    delivery: &mut impl Delivery,
 ) -> Result<(Vec<Job>, bool), &'static str> {
     let mut running = Vec::new();
     let mut all_ok = true;
     for job in jobs {
-        notify(job, "checking");
-        let state = match dispatch(job).await {
+        delivery.notify(job, "checking");
+        let state = match delivery.dispatch(job).await {
             Ok(started) => {
-                notify(job, "running");
+                delivery.notify(job, "running");
                 let Some(state) = outcome(&started) else {
                     running.push(started);
                     continue;
@@ -861,11 +869,11 @@ async fn run_queue(
             }
             Err(reason) => reason,
         };
-        notify(job, state);
+        delivery.notify(job, state);
         all_ok &= state == "completed";
         if matches!(state, "unverified" | "account_failed") {
             for active in &running {
-                notify(active, "unverified");
+                delivery.notify(active, "unverified");
             }
             return Err(state);
         }
@@ -959,6 +967,34 @@ mod tests {
         assert!(Job::parse("b", &json!({"status":"failed"})).is_none());
     }
 
+    #[derive(Default)]
+    struct TestDelivery {
+        events: Vec<String>,
+        account_changed: bool,
+    }
+
+    impl Delivery for TestDelivery {
+        fn notify(&mut self, job: &Job, state: &'static str) {
+            self.events.push(format!("{}:{state}", job.thread));
+        }
+
+        async fn dispatch(&mut self, job: &Job) -> Result<Job, &'static str> {
+            if self.account_changed {
+                return Err("unverified");
+            }
+            if job.thread == "b" {
+                return Err("unconfirmed");
+            }
+            Ok(Job {
+                thread: job.thread.clone(),
+                turn: format!("new-{}", job.thread),
+                status: "inProgress".into(),
+                quota: false,
+                ended: None,
+            })
+        }
+    }
+
     #[tokio::test]
     async fn hands_off_the_next_thread_while_the_first_is_still_running() {
         let jobs = [
@@ -966,28 +1002,11 @@ mod tests {
             quota_job("b", 101),
             quota_job("c", 102),
         ];
-        let mut events = Vec::new();
-        let (running, all_ok) = run_queue(
-            &jobs,
-            async |job| {
-                if job.thread == "b" {
-                    return Err("unconfirmed");
-                }
-                Ok(Job {
-                    thread: job.thread.clone(),
-                    turn: format!("new-{}", job.thread),
-                    status: "inProgress".into(),
-                    quota: false,
-                    ended: None,
-                })
-            },
-            |job, state| events.push(format!("{}:{state}", job.thread)),
-        )
-        .await
-        .unwrap();
+        let mut delivery = TestDelivery::default();
+        let (running, all_ok) = run_queue(&jobs, &mut delivery).await.unwrap();
         assert!(!all_ok);
         assert_eq!(
-            events,
+            delivery.events,
             [
                 "a:checking",
                 "a:running",
@@ -1006,18 +1025,13 @@ mod tests {
     #[tokio::test]
     async fn an_unverified_account_stops_all_further_submissions() {
         let jobs = [quota_job("a", 100), quota_job("b", 101)];
-        let mut submissions = Vec::new();
-        let result = run_queue(
-            &jobs,
-            async |job| {
-                submissions.push(job.thread.clone());
-                Err("unverified")
-            },
-            |_, _| {},
-        )
-        .await;
+        let mut delivery = TestDelivery {
+            account_changed: true,
+            ..Default::default()
+        };
+        let result = run_queue(&jobs, &mut delivery).await;
         assert_eq!(result, Err("unverified"));
-        assert_eq!(submissions, ["a"]);
+        assert_eq!(delivery.events, ["a:checking", "a:unverified"]);
     }
 
     #[test]
