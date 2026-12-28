@@ -6,6 +6,11 @@ on:
   push:
     branches: [autohi]
   workflow_dispatch:
+    inputs:
+      macos_arm64:
+        description: Run the macOS 15 checks on Apple silicon
+        type: boolean
+        default: false
 
 concurrency:
   # PR：同一个 PR 连推几次只跑最新一次，旧的直接取消。
@@ -370,9 +375,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 显式固定镜像版本（与 release.yml 的 macos-15、wsl2-nightly.yml 的 windows-2025 对齐），
-        # 避免 *-latest 静默滚动引入性能或环境回归。
-        os: [ubuntu-22.04, windows-2025, macos-15]
+        # The hosted ARM pool repeatedly cancelled jobs before checkout.
+        # Keep the same macOS 15 checks on Intel and offer native ARM on dispatch.
+        os:
+          - ubuntu-22.04
+          - windows-2025
+          - ${{ inputs.macos_arm64 && 'macos-15' || 'macos-15-intel' }}
     steps:
       - name: Determine backend check scope
         id: scope

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,10 +19,20 @@ const root = path.resolve(__dirname, "../..");
 const workflow = parse(
   readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"),
 ) as {
-  on: { pull_request: { types?: string[] } };
+  on: {
+    pull_request: { types?: string[] };
+    workflow_dispatch: {
+      inputs: { macos_arm64: { type: string; default: boolean } };
+    };
+  };
   jobs: {
     changes: { outputs: Record<string, string>; steps: Step[] };
-    backend: { if: string; steps: Step[] };
+    backend: {
+      if: string;
+      strategy: { matrix: { os: string[] } };
+      steps: Step[];
+    };
+    "ci-gate": { if: string; needs: string[]; steps: Step[] };
     "frontend-contracts": { if: string; steps: Step[] };
   };
 };
@@ -132,6 +142,36 @@ const fullScope = {
 };
 
 describe("CI backend scope", () => {
+  it("keeps three native platforms with an opt-in Apple silicon runner", () => {
+    expect(workflow.on.workflow_dispatch.inputs.macos_arm64).toMatchObject({
+      type: "boolean",
+      default: false,
+    });
+    expect(workflow.jobs.backend.strategy.matrix.os).toEqual([
+      "ubuntu-22.04",
+      "windows-2025",
+      "${{ inputs.macos_arm64 && 'macos-15' || 'macos-15-intel' }}",
+    ]);
+  });
+
+  it.each([
+    ["success", 0],
+    ["skipped", 0],
+    ["failure", 1],
+    ["cancelled", 1],
+    ["abandoned", 1],
+  ] as const)("checks the CI gate for a %s job", (result, expected) => {
+    const gate = workflow.jobs["ci-gate"];
+    expect(gate.needs).toContain("backend");
+    expect(gate.if).toBe("always()");
+    const step = gate.steps.find((s) => s.env?.RESULTS)!;
+    expect(step.env?.RESULTS).toBe("${{ join(needs.*.result, ' ') }}");
+    const run = spawnSync("bash", ["-e", "-c", step.run], {
+      env: { ...process.env, RESULTS: `success skipped ${result}` },
+    });
+    expect(run.status).toBe(expected);
+  });
+
   it("uses live labels before path gating without adding labeler-triggered runs", () => {
     expect(metadataStep.if).toBe("github.event_name == 'pull_request'");
     expect(scopeStep.env?.PR_LABELS).toBe(
