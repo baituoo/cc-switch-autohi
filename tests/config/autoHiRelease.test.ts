@@ -63,6 +63,7 @@ describe("AutoHi Windows packaging", () => {
   it("preserves the independent installer and keeps version metadata in sync", () => {
     const config = JSON.parse(read("src-tauri/tauri.conf.json"));
     const version = JSON.parse(read("package.json")).version;
+    expect(version).toBe("4.0.64");
     expect(config.version).toBe(version);
     expect(read("src-tauri/Cargo.toml").match(/^version = "(.+)"/m)?.[1]).toBe(
       version,
@@ -76,6 +77,7 @@ describe("AutoHi Windows packaging", () => {
     );
     expect(config.identifier).toBe("io.github.baituoo.cc-switch-autohi");
     expect(config.bundle.createUpdaterArtifacts).toBe(false);
+    expect(config.bundle.windows.allowDowngrades).toBe(true);
     expect(config.bundle.windows.wix).toMatchObject({
       upgradeCode: "8480d651-fef5-4e30-80fe-9a465e160c8a",
       template: "wix/per-user-main.wxs",

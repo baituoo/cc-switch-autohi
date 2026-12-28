@@ -87,6 +87,6 @@ body:
       description: |
         OS, CC Switch version, and any relevant details.
         操作系统、CC Switch 版本及其他相关信息。
-      placeholder: "e.g. Windows 11, AutoHi 8.4.0"
+      placeholder: "e.g. Windows 11, AutoHi 4.0.64"
     validations:
       required: false

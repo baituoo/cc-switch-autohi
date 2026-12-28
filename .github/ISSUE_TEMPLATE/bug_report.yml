@@ -33,7 +33,7 @@ body:
       description: |
         See Settings → About in the app.
         在应用的「设置 → 关于」中查看版本号。
-      placeholder: "e.g. AutoHi 8.4.0"
+      placeholder: "e.g. AutoHi 4.0.64"
     validations:
       required: true
 

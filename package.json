@@ -1,6 +1,6 @@
 {
   "name": "cc-switch-autohi",
-  "version": "8.4.0",
+  "version": "4.0.64",
   "private": true,
   "description": "Unofficial CC Switch fork with optional Codex automation for Windows",
   "repository": "github:baituoo/cc-switch-autohi",
@@ -21,7 +21,9 @@
   },
   "keywords": [],
   "author": "Jason Young",
-  "contributors": ["baituoo"],
+  "contributors": [
+    "baituoo"
+  ],
   "license": "MIT",
   "packageManager": "pnpm@10.12.3",
   "devDependencies": {

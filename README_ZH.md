@@ -2,11 +2,11 @@
 
 [English](README.md) | 简体中文 | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [更新记录](CHANGELOG.md)
 
-**基于 [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/tree/v4.0.64) 的 Windows x64 非官方分支。** AutoHi 8.4.0 由 [baituoo](https://github.com/baituoo) 独立维护，在原有授权中心增加 Codex 账号自动化功能。与 CC Switch 原团队及 OpenAI 无隶属关系。
+**基于 [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/tree/v4.0.64) 的 Windows x64 非官方分支。** AutoHi 4.0.64 由 [baituoo](https://github.com/baituoo) 独立维护，在原有授权中心增加 Codex 账号自动化功能。与 CC Switch 原团队及 OpenAI 无隶属关系。
 
 [中文操作指南](docs/AUTOHI.md) · [编译和打包](docs/AUTOHI_RELEASE.md) · [本分支发布页](https://github.com/baituoo/cc-switch-autohi/releases) · [原版使用说明](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_ZH.md)
 
-**升级提醒**　首次运行 8.4.0 前请备份共享数据目录。数据库将从版本 31 升至 32，回退到 8.3.0 需要升级前的备份。如需重启续发，请在使用教程中保留 Codex 和「会话」。
+**升级提醒**　首次运行 4.0.64 前请备份共享数据目录。数据库将从版本 31 升至 32，回退到 8.3.0 需要升级前的备份。如需重启续发，请在使用教程中保留 Codex 和「会话」。
 
 ## 功能
 
@@ -34,7 +34,7 @@ pnpm typecheck
 pwsh -File scripts/package-autohi.ps1
 ```
 
-产物位于 `release/8.4.0/`，开发调试可运行 `pnpm dev`。
+产物位于 `release/4.0.64/`，开发调试可运行 `pnpm dev`。
 
 ## 数据与权限
 

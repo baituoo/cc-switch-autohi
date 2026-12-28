@@ -1,6 +1,6 @@
 # Changelog
 
-## AutoHi 8.4.0 · Windows x64
+## AutoHi 4.0.64 · Windows x64
 
 - Merge [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/releases/tag/v4.0.64), including app and feature controls, Step Code support and fixes for Codex workspace selection.
 - Pause AutoHi checks and account switching when Codex is disabled. Disabling Sessions pauses thread-specific sends and desktop recovery while keeping saved preferences. Temporary messages and account switching can still run.

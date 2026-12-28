@@ -1,6 +1,6 @@
 # AutoHi 使用指南
 
-适用于 [CC Switch AutoHi](https://github.com/baituoo/cc-switch-autohi) 8.4.0，Windows x64。请先阅读[非官方说明](../NOTICE.md)。[原版说明](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_ZH.md)介绍原有的供应商、配置和代理功能。
+适用于 [CC Switch AutoHi](https://github.com/baituoo/cc-switch-autohi) 4.0.64，Windows x64。请先阅读[非官方说明](../NOTICE.md)。[原版说明](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_ZH.md)介绍原有的供应商、配置和代理功能。
 
 ## 第一次使用
 

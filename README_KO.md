@@ -2,11 +2,11 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | 한국어 | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [변경 이력](CHANGELOG.md)
 
-**8.4.0 · Windows x64** · [AutoHi 소스 코드(autohi 브랜치)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.64 · Windows x64** · [AutoHi 소스 코드(autohi 브랜치)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
 [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_KO.md)를 기반으로 baituoo가 독립적으로 관리하는 비공식 포크입니다. CC Switch 개발팀과 OpenAI의 공식 승인을 받지 않았습니다.
 
-**업그레이드 안내**　8.4.0을 처음 실행하기 전에 공유 데이터 폴더를 백업하세요. 데이터베이스가 버전 31에서 32로 변경됩니다. 8.3.0으로 돌아가려면 이전 백업이 필요합니다. 작업을 재개하려면 Codex와 세션을 활성화하세요.
+**업그레이드 안내**　4.0.64을 처음 실행하기 전에 공유 데이터 폴더를 백업하세요. 데이터베이스가 버전 31에서 32로 변경됩니다. 8.3.0으로 돌아가려면 이전 백업이 필요합니다. 작업을 재개하려면 Codex와 세션을 활성화하세요.
 
 ## 기능
 

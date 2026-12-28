@@ -2,11 +2,11 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | 繁體中文 | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [更新日誌](CHANGELOG.md)
 
-**8.4.0 · Windows x64** · [AutoHi 原始碼（autohi 分支）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.64 · Windows x64** · [AutoHi 原始碼（autohi 分支）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
 這是以 [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_ZH-TW.md) 為基礎、由 baituoo 獨立維護的非官方分支。CC Switch 原團隊與 OpenAI 均未為此分支背書。
 
-**升級提醒**　首次執行 8.4.0 前請備份共用資料目錄。資料庫會從版本 31 升至 32，回到 8.3.0 需要升級前的備份。需要重啟續發時，請在教學中保留 Codex 和工作階段。
+**升級提醒**　首次執行 4.0.64 前請備份共用資料目錄。資料庫會從版本 31 升至 32，回到 8.3.0 需要升級前的備份。需要重啟續發時，請在教學中保留 Codex 和工作階段。
 
 ## 功能
 
