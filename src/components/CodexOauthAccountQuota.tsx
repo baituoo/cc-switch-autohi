@@ -64,6 +64,7 @@ type Timer = {
   last_event?: string;
   last_at?: number;
   wait_wake_at?: number;
+  sessions_enabled?: boolean;
   recovery?: Recovery[];
 };
 const resumePromptLimit = 2000;
@@ -195,12 +196,14 @@ function SettingSwitch({
   checked,
   onChange,
   primary = false,
+  disabled = false,
 }: {
   title: string;
   hint?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   primary?: boolean;
+  disabled?: boolean;
 }) {
   const id = React.useId();
   return (
@@ -217,6 +220,7 @@ function SettingSwitch({
         </label>
         <Switch
           id={id}
+          disabled={disabled}
           checked={checked}
           onCheckedChange={onChange}
           aria-describedby={hint ? id + "-hint" : undefined}
@@ -244,6 +248,7 @@ function HiToggle({
     value ? t(`codexAutomation.effort.${value}`, { defaultValue: value }) : "";
   const [panel, setPanel] = React.useState<"send" | "switch">("send");
   const [timer, setTimer] = React.useState<Timer>();
+  const sessionsEnabled = timer?.sessions_enabled !== false;
   const [draft, setDraft] = React.useState<CodexAutomationOptions>();
   const [batch, setBatch] = React.useState(false);
   const [threads, setThreads] = React.useState<Thread[]>([]);
@@ -312,7 +317,9 @@ function HiToggle({
     setWarnings([]);
     const result = await Promise.allSettled([
       invoke<Model[]>("codex_timer_models", { accountId }),
-      invoke<Thread[]>("codex_timer_threads"),
+      sessionsEnabled
+        ? invoke<Thread[]>("codex_timer_threads")
+        : Promise.resolve<Thread[]>([]),
     ]);
     if (loadId.current !== n) return;
     const [modelResult, threadResult] = result;
@@ -383,11 +390,12 @@ function HiToggle({
       return;
     }
     if (
-      (scope !== "switch" &&
+      sessionsEnabled &&
+      ((scope !== "switch" &&
         o.enabled &&
         o.conversation &&
         !threads.some((t) => t.id === o.conversation)) ||
-      (manual && !threads.some((t) => t.id === o.resume))
+        (manual && !threads.some((t) => t.id === o.resume)))
     ) {
       setPanel(
         manual && !threads.some((t) => t.id === o.resume) ? "switch" : "send",
@@ -433,7 +441,7 @@ function HiToggle({
       {title}
       <select
         className={field}
-        disabled={loading}
+        disabled={loading || (!sessionsEnabled && !draft?.[key])}
         value={draft?.[key]}
         onChange={(e) => change({ [key]: e.target.value })}
       >
@@ -448,7 +456,9 @@ function HiToggle({
         </option>
         {draft?.[key] && !threads.some((t) => t.id === draft[key]) && (
           <option value={draft[key]}>
-            {t("codexAutomation.missingThread")}
+            {sessionsEnabled
+              ? t("codexAutomation.missingThread")
+              : t("codexAutomation.pausedThread")}
           </option>
         )}
         {threads.map((thread) => (
@@ -659,6 +669,14 @@ function HiToggle({
                 key={panel}
                 className="min-h-0 flex-auto overflow-y-auto overscroll-contain px-4 min-[480px]:px-6"
               >
+                {!sessionsEnabled && (
+                  <p
+                    role="status"
+                    className="mt-4 rounded-control bg-warning-soft px-3 py-2 text-caption text-warning-text"
+                  >
+                    {t("codexAutomation.sessionsDisabled")}
+                  </p>
+                )}
                 {warnings.length > 0 && (
                   <div
                     role="status"
@@ -778,9 +796,10 @@ function HiToggle({
                               : undefined
                           }
                           checked={draft.restart}
+                          disabled={!sessionsEnabled && !draft.restart}
                           onChange={(restart) => change({ restart })}
                         />
-                        {draft.restart && (
+                        {draft.restart && sessionsEnabled && (
                           <>
                             <fieldset className="min-w-0">
                               <legend className="mb-1.5 text-body font-medium text-fg-2">

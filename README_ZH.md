@@ -2,9 +2,11 @@
 
 [English](README.md) | 简体中文 | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [更新记录](CHANGELOG.md)
 
-**基于 [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/tree/v4.0.59) 的 Windows x64 非官方分支。** AutoHi 8.3.0 由 [baituoo](https://github.com/baituoo) 独立维护，在原有授权中心增加 Codex 账号自动化功能。与 CC Switch 原团队及 OpenAI 无隶属关系。
+**基于 [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/tree/v4.0.64) 的 Windows x64 非官方分支。** AutoHi 8.4.0 由 [baituoo](https://github.com/baituoo) 独立维护，在原有授权中心增加 Codex 账号自动化功能。与 CC Switch 原团队及 OpenAI 无隶属关系。
 
-[中文操作指南](docs/AUTOHI.md) · [编译和打包](docs/AUTOHI_RELEASE.md) · [本分支发布页](https://github.com/baituoo/cc-switch-autohi/releases) · [原版使用说明](https://github.com/farion1231/cc-switch/blob/v4.0.59/README_ZH.md)
+[中文操作指南](docs/AUTOHI.md) · [编译和打包](docs/AUTOHI_RELEASE.md) · [本分支发布页](https://github.com/baituoo/cc-switch-autohi/releases) · [原版使用说明](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_ZH.md)
+
+**升级提醒**　首次运行 8.4.0 前请备份共享数据目录。数据库将从版本 31 升至 32，回退到 8.3.0 需要升级前的备份。如需重启续发，请在使用教程中保留 Codex 和「会话」。
 
 ## 功能
 
@@ -21,7 +23,7 @@
 
 1. 备份 `~/.cc-switch`，从托盘退出其他版本的 CC Switch，停用旧额度助手。已有的自动化设置可能会沿用。
 2. 在[本分支发布页](https://github.com/baituoo/cc-switch-autohi/releases)查看可用版本。若已有安装包，核对 SHA-256 后，选择当前用户 MSI 或解压免安装 ZIP 并运行 `cc-switch.exe`。安装包未签名，更新需手动下载。
-3. 前往 **设置 → 授权中心 → ChatGPT 账号**，点击账号旁的自动化按钮。各项功能分别开启。自动切号至少需要两个直连账号参与，重启和恢复规则配置在**被切出的账号**上。
+3. 前往 **授权中心 → ChatGPT 账号**，点击账号旁的自动化按钮。各项功能分别开启。自动切号至少需要两个直连账号参与，重启和恢复规则配置在**被切出的账号**上。
 4. 建议先用临时消息测试。定时发送到指定会话时会调用只读模式的 Codex CLI，可能暂时占用会话。切号后恢复需要已安装 Codex 桌面端，且能打开桌面会话链接。
 
 如尚无发布包，可在 Windows 上下载 `autohi` 分支源码，按[打包指南](docs/AUTOHI_RELEASE.md)安装依赖，在 PowerShell 7 中运行以下命令。
@@ -32,7 +34,7 @@ pnpm typecheck
 pwsh -File scripts/package-autohi.ps1
 ```
 
-产物位于 `release/8.3.0/`，开发调试可运行 `pnpm dev`。
+产物位于 `release/8.4.0/`，开发调试可运行 `pnpm dev`。
 
 ## 数据与权限
 

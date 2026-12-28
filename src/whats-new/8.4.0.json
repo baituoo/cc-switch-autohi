@@ -1,0 +1,26 @@
+{
+  "version": "8.4.0",
+  "items": [
+    {
+      "type": "new",
+      "zh": "同步 CC Switch 4.0.64，支持按需启用应用和功能",
+      "zh-TW": "同步 CC Switch 4.0.64，支援按需啟用應用程式和功能",
+      "en": "Updated to CC Switch 4.0.64 with controls for individual apps and features",
+      "ja": "CC Switch 4.0.64 に対応し、アプリと機能ごとに有効化を選択可能に"
+    },
+    {
+      "type": "improve",
+      "zh": "停用 Codex 会暂停自动化，关闭会话会暂停指定会话发送和重启续发",
+      "zh-TW": "停用 Codex 會暫停自動化，關閉工作階段會暫停指定對話傳送和重啟續發",
+      "en": "Disabling Codex pauses automation. Disabling Sessions pauses thread sends and restart recovery.",
+      "ja": "Codex の無効化で自動化、セッションの無効化で会話への送信と再起動を一時停止"
+    },
+    {
+      "type": "fix",
+      "zh": "模型选择和定时任务使用新版账号校验，按工作区查询可用模型",
+      "zh-TW": "模型選擇和定時任務使用新版帳號驗證，依工作區查詢可用模型",
+      "en": "Model selection and scheduled messages use the updated workspace-aware account checks",
+      "ja": "モデル選択と定期送信で、ワークスペースごとに利用可能なモデルを確認"
+    }
+  ]
+}

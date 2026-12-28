@@ -2,9 +2,11 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | Türkçe | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
 
-**8.3.0 · Windows x64** · [AutoHi kaynak kodu (autohi dalı)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**8.4.0 · Windows x64** · [AutoHi kaynak kodu (autohi dalı)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-AutoHi, [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/blob/v4.0.59/README_TR.md) temel alınarak oluşturulmuş, bakımı baituoo tarafından bağımsız olarak yürütülen gayriresmî bir çatallamadır. CC Switch ekibi veya OpenAI tarafından onaylanmamıştır.
+AutoHi, [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_TR.md) temel alınarak oluşturulmuş, bakımı baituoo tarafından bağımsız olarak yürütülen gayriresmî bir çatallamadır. CC Switch ekibi veya OpenAI tarafından onaylanmamıştır.
+
+**Yükseltmeden önce**  8.4.0 sürümünü başlatmadan önce ortak veri klasörünü yedekleyin. Veritabanı 31’den 32’ye yükseltilir. 8.3.0 sürümüne dönmek için eski yedek gerekir. Görevleri sürdürmek için Codex ve Oturumlar açık kalmalıdır.
 
 ## Özellikler
 

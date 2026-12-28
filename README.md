@@ -2,9 +2,11 @@
 
 English | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
 
-**Unofficial Windows x64 fork of [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/tree/v4.0.59).** AutoHi 8.3.0 adds opt-in Codex automation to the existing account manager. It is independently maintained by [baituoo](https://github.com/baituoo) and is unaffiliated with the upstream team and OpenAI.
+**Unofficial Windows x64 fork of [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/tree/v4.0.64).** AutoHi 8.4.0 adds opt-in Codex automation to the existing account manager. It is independently maintained by [baituoo](https://github.com/baituoo) and is unaffiliated with the upstream team and OpenAI.
 
-[中文操作指南](docs/AUTOHI.md) · [Build and packaging](docs/AUTOHI_RELEASE.md) · [Fork releases](https://github.com/baituoo/cc-switch-autohi/releases) · [Upstream manual](https://github.com/farion1231/cc-switch/blob/v4.0.59/README.md)
+[中文操作指南](docs/AUTOHI.md) · [Build and packaging](docs/AUTOHI_RELEASE.md) · [Fork releases](https://github.com/baituoo/cc-switch-autohi/releases) · [Upstream manual](https://github.com/farion1231/cc-switch/blob/v4.0.64/README.md)
+
+**Upgrade notice**  Back up the shared data folder before starting 8.4.0. The database migrates from schema 31 to 32. Returning to 8.3.0 requires a pre-upgrade backup. Keep Codex and Sessions enabled in the setup guide to use desktop recovery.
 
 ## Features
 
@@ -21,7 +23,7 @@ Choose a model, reasoning effort and optional thread for scheduled messages. **R
 
 1. Back up `~/.cc-switch`, quit any other CC Switch instance from the tray and stop any separate quota helper. Old automation settings can carry over.
 2. If a [release](https://github.com/baituoo/cc-switch-autohi/releases) is available, choose the per-user MSI or extract the portable ZIP and run `cc-switch.exe`. Verify the SHA-256 checksum. Builds are unsigned. Updates are manual.
-3. Open **Settings → Authorization Center → ChatGPT accounts** and use the automation button next to an account. Enable each feature separately. For switching, opt in at least two direct accounts and configure recovery on the account you switch **from**.
+3. Open **Accounts → ChatGPT accounts** and use the automation button next to an account. Enable each feature separately. For switching, opt in at least two direct accounts and configure recovery on the account you switch **from**.
 4. Start with a temporary message. Scheduled messages targeting a specific thread use the Codex CLI in read-only mode and may temporarily lock that thread. For desktop recovery, install Codex desktop and keep its thread links enabled.
 
 To build from the `autohi` branch on Windows, install the [build prerequisites](docs/AUTOHI_RELEASE.md), then run in PowerShell 7:
@@ -32,7 +34,7 @@ pnpm typecheck
 pwsh -File scripts/package-autohi.ps1
 ```
 
-Packages and checksums are written to `release/8.3.0/`. Use `pnpm dev` for development.
+Packages and checksums are written to `release/8.4.0/`. Use `pnpm dev` for development.
 
 ## Data and permissions
 

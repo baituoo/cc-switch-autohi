@@ -44,12 +44,33 @@ jobs:
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rustc --version
+      # Keep optimized dependencies separate from the debug/Clippy cache.
+      # The action includes the Rust toolchain, target and Cargo dependencies.
+      - name: Cache Windows release dependencies
+        id: release-cache
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: autohi-windows-2022-x64-release-v1
+          cache-targets: true
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-on-failure: false
+          save-if: ${{ github.ref == 'refs/heads/autohi' }}
+      - name: Rust release cache · ${{ steps.release-cache.outputs.cache-hit == 'true' && 'exact hit' || 'no exact hit' }}
+        shell: pwsh
+        env:
+          EXACT_HIT: ${{ steps.release-cache.outputs.cache-hit }}
+        run: |
+          $status = if ($env:EXACT_HIT -eq 'true') { 'Exact match' } else { 'Partial restore or cold build' }
+          "Windows x64 Rust release dependencies — $status. AutoHi and both packages are rebuilt." >> $env:GITHUB_STEP_SUMMARY
       - run: pnpm typecheck
       - name: Test automation, update channels and release documentation
         run: >-
           pnpm exec vitest run
           tests/components/CodexHiTimer.test.tsx
           tests/components/AutoHiUpdates.test.tsx
+          tests/config/autoHiRelease.test.ts
           tests/config/readmeParity.test.ts
           tests/config/whatsNewEntries.test.ts
       - name: Build and check the installer and portable archive

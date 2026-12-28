@@ -317,7 +317,7 @@ fn report(s: &Scheduler, id: &str, job: &Job, state: &str) {
 }
 
 fn still_active(s: &Scheduler, id: &str) -> bool {
-    active(s).as_deref() == Some(id) && rotating(s, id)
+    sessions_enabled() && active(s).as_deref() == Some(id) && rotating(s, id)
 }
 
 async fn check_latest(reader: &mut Client, job: &Job, auto: bool) -> Result<(), &'static str> {

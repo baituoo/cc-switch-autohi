@@ -114,6 +114,29 @@ async function open(getStatus: () => object = () => ({})) {
   return user;
 }
 
+it("keeps a saved target when sessions are off without querying local threads", async () => {
+  const options = { ...defaults, enabled: true, conversation: a };
+  const user = await open(() => ({ sessions_enabled: false, options }));
+  expect(
+    screen.getByText(testI18n.t("codexAutomation.sessionsDisabled")),
+  ).toBeVisible();
+  expect(
+    invoke.mock.calls.some(([name]) => name === "codex_timer_threads"),
+  ).toBe(false);
+  await user.click(
+    screen.getByRole("button", { name: testI18n.t("codexAutomation.save") }),
+  );
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith(
+      "codex_hi_timer",
+      expect.objectContaining({
+        accountId: "one",
+        options: expect.objectContaining({ conversation: a, enabled: true }),
+      }),
+    ),
+  );
+});
+
 it("uses the active language for automation, recovery and batch settings without changing the prompt", async () => {
   await testI18n.changeLanguage("en");
   const user = await open(() => ({

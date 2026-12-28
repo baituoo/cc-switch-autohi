@@ -64,6 +64,7 @@ const NODE_UNISOLATED_INCLUDE = [
   // tests/config (excluding tokenplusProviderPresets.test.ts which uses renderHook)
   "tests/config/appConfig.test.tsx",
   "tests/config/appSpecs.test.ts",
+  "tests/config/autoHiRelease.test.ts",
   "tests/config/backendConstants.test.ts",
   "tests/config/ciWorkflow.test.ts",
   "tests/config/claudeDesktopProviderPresets.test.ts",

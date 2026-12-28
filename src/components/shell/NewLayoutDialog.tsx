@@ -18,6 +18,7 @@ import { markSeen } from "@/lib/whatsNew";
 import { RELEASES_URL } from "@/lib/updater";
 import type { Settings } from "@/types";
 import { APP_IDS } from "@/config/appSpecs";
+import { isTourPending } from "@/lib/onboardingTour";
 
 /** 任一应用的数据库里已经有供应商（找到一家就停） */
 async function hasAnyProvider(): Promise<boolean> {
@@ -45,7 +46,7 @@ export function useNewLayoutNoticePending(
 ): boolean | undefined {
   const eligible =
     settings != null &&
-    settings.onboardingTourSeen === true &&
+    !isTourPending(settings) &&
     settings.newLayoutNoticeConfirmed !== true;
 
   const { data: hasProviders } = useQuery({

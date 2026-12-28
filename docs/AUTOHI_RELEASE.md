@@ -21,22 +21,26 @@ pwsh -File scripts/package-autohi.ps1
 
 打包脚本通过 Tauri 构建前端、Rust 程序和 MSI，使用默认的 `src-tauri/target/release` 目录。首次打包可能需要下载 WiX 工具。如果已从同一份源码生成当前版本的 EXE 和 MSI，可以运行 `pwsh -File scripts/package-autohi.ps1 -SkipBuild`。该参数会复用已有文件，校验版本、应用标识、MSI 重启策略和必备文件，无法判断源码是否又有改动。
 
-以 8.3.0 为例，输出目录为 `release/8.3.0/`。
+以 8.4.0 为例，输出目录为 `release/8.4.0/`。
 
 | 文件 | 用途 |
 | --- | --- |
-| `CC-Switch-AutoHi-8.3.0-windows-x64.msi` | 当前用户安装包 |
-| `CC-Switch-AutoHi-8.3.0-windows-x64-portable.zip` | 解压后运行 `cc-switch.exe`。保留同目录的 `portable.ini`，它不会隔离用户配置 |
+| `CC-Switch-AutoHi-8.4.0-windows-x64.msi` | 当前用户安装包 |
+| `CC-Switch-AutoHi-8.4.0-windows-x64-portable.zip` | 解压后运行 `cc-switch.exe`。保留同目录的 `portable.ini`，它不会隔离用户配置 |
 | `SHA256SUMS.txt` | 两个文件的 SHA-256 校验值 |
 
 在输出目录运行 `Get-FileHash -Algorithm SHA256 ./*.msi, ./*.zip`，与 `SHA256SUMS.txt` 逐项核对。哈希用于核对下载内容，不能替代代码签名。只分发这三个文件，请勿上传整个构建目录、账号配置或日志。
 
 ## GitHub Actions
 
+Windows 正式版在选择项目固定的 Rust 工具链后，通过 [rust-cache](https://github.com/Swatinem/rust-cache/tree/6323deb102c322ba6fcbdcafc7e3dddab59af2b6) 缓存 Cargo 下载和 `src-tauri/target` 中的第三方依赖。缓存名为 `autohi-windows-2022-x64-release-v1`，与 CI 的 `backend-v3` 分开。只有 `autohi` 分支的成功构建可以写入。缓存不包含工作区程序、安装包或用户配置。每次仍会检查依赖锁定、编译 AutoHi、打包并重新生成校验值。
+
+第一次构建需要建立缓存。在工作流摘要或 `Rust release cache` 步骤中查看命中情况。显示 `exact hit` 表明精确匹配，`no exact hit` 时仍可能复用部分依赖。更换工具链、更新依赖或 GitHub 淘汰缓存后，可能需要重新编译。若要比较耗时，使用相同提交连续运行两次，等第一次成功完成后再启动第二次，保持创建草稿的选项关闭。比较打包步骤和整个任务的耗时。
+
 [AutoHi Windows x64](../.github/workflows/release.yml) 仅支持手动触发。推送代码或标签不会自行发布。工作流需要存在于 Fork 的默认分支，且仓库已启用 Actions。
 
 1. 在 **Actions → AutoHi Windows x64 → Run workflow** 选定维护分支。首次构建请保留默认设置，完成后在该次运行的 Artifacts 下载压缩包。
-2. 如需生成 GitHub Release 草稿，从默认分支运行并勾选 **Create an unpublished GitHub Release draft after building**。该步骤需要仓库允许 `contents: write`，会校验下载的构建产物，以当前提交为目标，使用形如 `autohi-v8.3.0` 的标签名。已有同名标签时会停止，不覆盖它。其他分支仅生成构建产物。
+2. 如需生成 GitHub Release 草稿，从默认分支运行并勾选 **Create an unpublished GitHub Release draft after building**。该步骤需要仓库允许 `contents: write`，会校验下载的构建产物，以当前提交为目标，使用形如 `autohi-v8.4.0` 的标签名。已有同名标签时会停止，不覆盖它。其他分支仅生成构建产物。
 3. 在 **Releases** 中复核草稿的提交、文件、校验值及非官方说明，补充本次变更与兼容性提示。确认无误后由维护者手动发布。没有创建草稿时，也可以手工创建 Release 并从 Artifacts 解压上传这三个文件。
 
 ## 发版前检查

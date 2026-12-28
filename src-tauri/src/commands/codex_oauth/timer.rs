@@ -1,4 +1,5 @@
 use super::*;
+use crate::scope::{app_enabled, Feature};
 use crate::{app_config::AppType, services::ProviderService, store::AppState};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,9 @@ pub struct Timer {
     // Ephemeral UI hint only. Zero means a recheck without a known wake time.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     wait_wake_at: Option<i64>,
+    // A view of the current device setting, never persisted with an account.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    sessions_enabled: Option<bool>,
     // Last submitted turn per thread. Kept separately from the latest UI
     // batch so a restart or another account switching cannot replay it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -126,6 +130,7 @@ fn validate(o: &Options, scope: TimerScope) -> Result<(), String> {
 fn view(timer: &Timer) -> Timer {
     let mut result = timer.clone();
     normalize(&mut result, false);
+    result.sessions_enabled = Some(sessions_enabled());
     result.attempted.clear();
     result
 }
@@ -193,6 +198,7 @@ pub fn codex_hi_timer(
     options: Option<Options>,
     state: State<'_, Arc<Scheduler>>,
 ) -> Result<Timer, String> {
+    crate::scope::require_enabled(&AppType::Codex).map_err(|e| e.to_string())?;
     let mut map = state.0.lock().map_err(|_| "计时服务不可用")?;
     if let Some(o) = options {
         apply_settings(
@@ -224,6 +230,7 @@ pub async fn codex_hi_timer_batch(
     state: State<'_, Arc<Scheduler>>,
     oauth: State<'_, CodexOAuthState>,
 ) -> Result<BTreeMap<String, Timer>, String> {
+    crate::scope::require_enabled(&AppType::Codex).map_err(|e| e.to_string())?;
     validate(&options, scope)?;
     let accounts = oauth.0.list_accounts().await;
     let known = |id: &str| accounts.iter().any(|a| a.id == id && !a.reauth_required);
@@ -275,6 +282,7 @@ pub async fn codex_hi_timer_batch(
             return Err("所选账号的登录状态已变化，所有账号均未修改".into());
         }
     }
+    crate::scope::require_enabled(&AppType::Codex).map_err(|e| e.to_string())?;
     let mut map = state.0.lock().map_err(|_| "计时服务不可用")?;
     apply_settings(&mut map, &account_ids, &options, scope, save)
 }
@@ -288,6 +296,11 @@ pub fn start_hi_timers(manager: Arc<CodexOAuthManager>, app: tauri::AppHandle) -
     let state = timers.clone();
     tauri::async_runtime::spawn(async move {
         loop {
+            // Preserve all deadlines while Codex is disabled or setup is pending.
+            if !app_enabled(&AppType::Codex) {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            }
             let now = Utc::now().timestamp();
             let ids: Vec<_> = {
                 let mut map = state.0.lock().unwrap();
@@ -377,6 +390,12 @@ fn is_recovery_event(event: &str) -> bool {
 fn candidate(source: &str, target: &str, opted: bool, valid: bool) -> bool {
     source != target && opted && valid
 }
+fn sessions_enabled() -> bool {
+    Feature::Sessions.enabled_for(&AppType::Codex)
+}
+fn can_send(o: &Options) -> bool {
+    app_enabled(&AppType::Codex) && (o.conversation.is_empty() || Feature::Sessions.enabled())
+}
 fn should_send(due: i64, now: i64, used: f64, weekly: f64) -> bool {
     due > 0 && now >= due && used == 0.0 && weekly < 100.
 }
@@ -397,6 +416,9 @@ fn available(q: &SubscriptionQuota) -> Option<(f64, f64, Option<i64>)> {
     Some((five.utilization, week.utilization, end))
 }
 fn active(s: &Scheduler) -> Option<String> {
+    if !app_enabled(&AppType::Codex) {
+        return None;
+    }
     let state = s.2.try_state::<AppState>()?;
     if crate::mode::current::is_proxy(&AppType::Codex) {
         return None;
@@ -466,7 +488,7 @@ async fn rotate(
         if exhausted(five, week) || !(five >= 0. && week >= 0.) {
             continue;
         }
-        let plan = if o.restart {
+        let plan = if o.restart && sessions_enabled() {
             match recovery::discover(o).await {
                 Ok(plan) => Some(plan),
                 Err(reason) => return Ok((reason, 60)),
@@ -480,6 +502,7 @@ async fn rotate(
             || !rotating(s, &other)
             || active(s).as_deref() != Some(id)
             || !desktop::matches_account(m, id).await
+            || !app_enabled(&AppType::Codex)
         {
             return Ok(("changed", 60));
         }
@@ -508,6 +531,9 @@ async fn rotate(
     Ok(("none", 90))
 }
 async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'static str, i64), ()> {
+    if !app_enabled(&AppType::Codex) {
+        return Ok(("standby", 5));
+    }
     if !m.list_accounts().await.iter().any(|a| a.id == id) {
         let mut map = s.0.lock().unwrap();
         map.remove(id);
@@ -539,11 +565,10 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
     if !o.enabled || !should_send(due, now, five, week) {
         return Ok(("armed", 300));
     }
-    let token = m.get_valid_token_for_account(id).await.map_err(|_| ())?;
-    let account = m.chatgpt_account_id_for_account(id).await.map_err(|_| ())?;
-    let models = crate::services::codex_oauth_models::fetch_models_with_token(&token, &account)
-        .await
-        .map_err(|_| ())?;
+    if !can_send(&o) {
+        return Ok(("standby", 30));
+    }
+    let models = models_for_account(m, id).await.map_err(|_| ())?;
     let model = if o.model.is_empty() {
         models
             .iter()
@@ -553,16 +578,27 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
         models.iter().find(|v| v.id == o.model)
     }
     .ok_or(())?;
-    let routed = if !o.conversation.is_empty() {
+    // A model lookup may have refreshed the login. Resolve credentials only
+    // after that lookup and only for a temporary request.
+    enum Route<'a> {
+        Thread(tokio::sync::MutexGuard<'a, ()>, std::path::PathBuf),
+        Temporary(String, String),
+    }
+    let route = if !o.conversation.is_empty() {
         let guard = s.1.lock().await;
-        if !desktop::matches_account(m, id).await {
+        if !can_send(&o) || !desktop::matches_account(m, id).await {
             return Ok(("identity", 90));
         }
         let (cwd, _, _) = desktop::thread(&o.conversation).await?;
-        Some((guard, cwd))
+        Route::Thread(guard, cwd)
     } else {
-        None
+        let token = m.get_valid_token_for_account(id).await.map_err(|_| ())?;
+        let account = m.chatgpt_account_id_for_account(id).await.map_err(|_| ())?;
+        Route::Temporary(token, account)
     };
+    if !can_send(&o) {
+        return Ok(("standby", 30));
+    }
     {
         let mut map = s.0.lock().unwrap();
         let t = map
@@ -572,17 +608,20 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
         t.due = Utc::now().timestamp() + 18010;
         save(&map).map_err(|_| ())?;
     }
-    if let Some((_guard, cwd)) = routed {
-        desktop::resume(
-            &o.conversation,
-            cwd,
-            (!o.model.is_empty()).then_some(o.model.as_str()),
-            (!o.effort.is_empty()).then_some(o.effort.as_str()),
-            &o.prompt,
-        )
-        .await?;
-        return Ok(("sent", 30));
-    }
+    let (token, account) = match route {
+        Route::Temporary(token, account) => (token, account),
+        Route::Thread(_guard, cwd) => {
+            desktop::resume(
+                &o.conversation,
+                cwd,
+                (!o.model.is_empty()).then_some(o.model.as_str()),
+                (!o.effort.is_empty()).then_some(o.effort.as_str()),
+                &o.prompt,
+            )
+            .await?;
+            return Ok(("sent", 30));
+        }
+    };
     use crate::proxy::providers::codex_oauth_auth::{
         CODEX_OAUTH_CLIENT_VERSION, CODEX_OAUTH_ORIGINATOR,
     };
@@ -635,6 +674,31 @@ mod tests {
             resume_prompt: "  继续测试  ".into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn disabled_apps_and_sessions_suspend_only_the_affected_automation() {
+        let temporary = Options::default();
+        let thread = Options {
+            conversation: "thread".into(),
+            ..Default::default()
+        };
+        let _features = crate::scope::disable_features_for_test(&[]);
+        let _apps = crate::scope::enable_only_for_test(&[AppType::Codex]);
+        assert!(can_send(&temporary) && can_send(&thread) && sessions_enabled());
+        {
+            let _other = crate::scope::enable_only_for_test(&[AppType::Claude]);
+            assert!(!can_send(&temporary) && !can_send(&thread) && !sessions_enabled());
+        }
+        let _sessions = crate::scope::disable_features_for_test(&[Feature::Sessions]);
+        assert!(can_send(&temporary));
+        assert!(!can_send(&thread) && !sessions_enabled());
+        let timer = Timer::default();
+        assert_eq!(view(&timer).sessions_enabled, Some(false));
+        assert!(serde_json::to_value(timer)
+            .unwrap()
+            .get("sessions_enabled")
+            .is_none());
     }
 
     #[test]

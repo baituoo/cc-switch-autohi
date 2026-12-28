@@ -79,6 +79,9 @@ pub(super) async fn matches_account(m: &CodexOAuthManager, id: &str) -> bool {
 }
 #[tauri::command]
 pub async fn codex_timer_threads() -> Result<Vec<Value>, String> {
+    crate::scope::Feature::Sessions
+        .require_for(&crate::app_config::AppType::Codex)
+        .map_err(|e| e.to_string())?;
     let mut list = Vec::new();
     let mut cursor = Value::Null;
     let mut client = Client::connect().await.map_err(|_| "无法连接本机 Codex")?;
@@ -124,17 +127,9 @@ pub async fn codex_timer_models(
     account_id: String,
     state: State<'_, CodexOAuthState>,
 ) -> Result<Vec<Value>, String> {
-    let m = &state.0;
-    let token = m
-        .get_valid_token_for_account(&account_id)
-        .await
-        .map_err(|_| "请重新登录账号")?;
-    let workspace = m
-        .chatgpt_account_id_for_account(&account_id)
-        .await
-        .map_err(|_| "账号无效")?;
-    let remote =
-        crate::services::codex_oauth_models::fetch_models_with_token(&token, &workspace).await?;
+    crate::scope::require_enabled(&crate::app_config::AppType::Codex).map_err(|e| e.to_string())?;
+    let remote = models_for_account(&state.0, &account_id).await?;
+    crate::scope::require_enabled(&crate::app_config::AppType::Codex).map_err(|e| e.to_string())?;
     let local = rpc("model/list", json!({"limit":100}))
         .await
         .unwrap_or_default();

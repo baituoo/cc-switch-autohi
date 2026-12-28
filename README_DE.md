@@ -2,9 +2,11 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | Deutsch | [Changelog](CHANGELOG.md)
 
-**8.3.0 · Windows x64** · [AutoHi-Quellcode im Branch autohi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**8.4.0 · Windows x64** · [AutoHi-Quellcode im Branch autohi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-AutoHi ist ein inoffizieller Fork von [CC Switch v4.0.59](https://github.com/farion1231/cc-switch/blob/v4.0.59/README_DE.md). baituoo pflegt ihn unabhängig vom ursprünglichen Projekt. Weder das CC-Switch-Team noch OpenAI haben diesen Fork offiziell anerkannt.
+AutoHi ist ein inoffizieller Fork von [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_DE.md). baituoo pflegt ihn unabhängig vom ursprünglichen Projekt. Weder das CC-Switch-Team noch OpenAI haben diesen Fork offiziell anerkannt.
+
+**Vor dem Update**  Sichern Sie den gemeinsamen Datenordner vor dem ersten Start von 8.4.0. Die Datenbank wechselt von Version 31 auf 32. Für die Rückkehr zu 8.3.0 brauchen Sie die alte Sicherung. Lassen Sie Codex und Sitzungen für die Wiederaufnahme aktiviert.
 
 ## Funktionen
 
