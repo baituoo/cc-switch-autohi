@@ -94,7 +94,16 @@ it("does not log a private key prefix when its format is invalid", () => {
   );
 });
 
-it("passes Apple signing passwords as literal arguments to security", () => {
+it("keeps Apple signing secrets out of Windows builds and passes them literally for Apple signing", () => {
+  // The AutoHi Windows workflow has no Apple signing step. Reject any
+  // references to its credentials, including a renamed or inlined step.
+  if (!workflow.includes("Import Apple signing certificate")) {
+    expect(workflow).toMatch(/runs-on:\s*windows-/);
+    expect(workflow).not.toMatch(
+      /runs-on:\s*macos-|APPLE_|KEYCHAIN_PASSWORD|security\s+import\b/i,
+    );
+    return;
+  }
   const { directory, marker, env } = fixture();
   const bin = join(directory, "bin");
   const securityLog = join(directory, "security-arguments");

@@ -37,6 +37,13 @@ vi.mock("@/contexts/UpdateContext", () => ({
   useUpdate: () => update,
 }));
 
+// Exercise the inherited installer branch explicitly. AutoHiUpdates.test.tsx
+// separately tests the actual manual-only channel without overriding this flag.
+vi.mock("@/lib/updater", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/updater")>()),
+  IN_APP_UPDATES: true,
+}));
+
 vi.mock("@/lib/api", () => ({
   settingsApi: api,
   providersApi: { updateTrayMenu: vi.fn(async () => {}) },
