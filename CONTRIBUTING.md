@@ -1,6 +1,6 @@
 # Contributing to CC Switch AutoHi
 
-Target the `autohi` branch of [baituoo/cc-switch-autohi](https://github.com/baituoo/cc-switch-autohi). Keep automation opt-in and document behavior changes in [the user guide](docs/AUTOHI.md). For changes to upstream CC Switch, follow [the upstream contribution guide](https://github.com/farion1231/cc-switch/blob/v4.0.64/CONTRIBUTING.md).
+Target the `autohi` branch of [baituoo/cc-switch-autohi](https://github.com/baituoo/cc-switch-autohi). Keep automation opt-in and document behavior changes in [the user guide](docs/AUTOHI.md). For changes to upstream CC Switch, follow [the upstream contribution guide](https://github.com/farion1231/cc-switch/blob/v4.0.65/CONTRIBUTING.md).
 
 Use [the Windows build guide](docs/AUTOHI_RELEASE.md) for prerequisites. Run checks relevant to your change and describe what you tested. Use synthetic accounts and sessions. Exclude credentials, recordings, logs, local app data and build artifacts.
 

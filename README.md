@@ -2,11 +2,11 @@
 
 English | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
 
-**Unofficial Windows x64 fork of [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/tree/v4.0.64).** AutoHi 4.0.64 · AutoHi.1 adds opt-in Codex automation to the existing account manager. The upstream version remains the internal application version. AutoHi uses its own revision in release tags and package names. It is independently maintained by [baituoo](https://github.com/baituoo) and is unaffiliated with the upstream team and OpenAI.
+**Unofficial Windows x64 fork of [CC Switch v4.0.65](https://github.com/farion1231/cc-switch/tree/v4.0.65).** AutoHi 4.0.65 · AutoHi.1 adds opt-in Codex automation to the existing account manager. The upstream version remains the internal application version. AutoHi uses its own revision in release tags and package names. It is independently maintained by [baituoo](https://github.com/baituoo) and is unaffiliated with the upstream team and OpenAI.
 
-[中文操作指南](docs/AUTOHI.md) · [Build and packaging](docs/AUTOHI_RELEASE.md) · [Fork releases](https://github.com/baituoo/cc-switch-autohi/releases) · [Upstream manual](https://github.com/farion1231/cc-switch/blob/v4.0.64/README.md)
+[中文操作指南](docs/AUTOHI.md) · [Build and packaging](docs/AUTOHI_RELEASE.md) · [Fork releases](https://github.com/baituoo/cc-switch-autohi/releases) · [Upstream manual](https://github.com/farion1231/cc-switch/blob/v4.0.65/README.md)
 
-**Upgrade notice**  Back up the shared data folder before starting 4.0.64. The database migrates from schema 31 to 32. Returning to 8.3.0 requires a pre-upgrade backup. Keep Codex and Sessions enabled in the setup guide to use desktop recovery.
+**Upgrade notice**  Back up the shared data folder before upgrading. Version 4.0.65 uses the same database schema (32) as 4.0.64. Upgrading from 8.3.0 migrates schema 31 to 32. To return to 8.3.0, restore a pre-upgrade backup. Keep Codex and Sessions enabled for desktop recovery.
 
 ## Features
 
@@ -35,7 +35,7 @@ pnpm typecheck
 pwsh -File scripts/package-autohi.ps1
 ```
 
-Packages and checksums are written to `release/4.0.64-ah1/`. The GitHub tag is `autohi-v4.0.64-ah1`. Use `pnpm dev` for development.
+Packages and checksums are written to `release/4.0.65-ah1/`. The GitHub tag is `autohi-v4.0.65-ah1`. Use `pnpm dev` for development.
 
 ## Data and permissions
 

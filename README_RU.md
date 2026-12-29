@@ -2,11 +2,11 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | Русский | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
 
-**4.0.64 · Windows x64** · [Исходный код AutoHi в ветке autohi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.65 · AutoHi.1 · Windows x64** · [Исходный код AutoHi в ветке autohi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-AutoHi — неофициальный форк [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/blob/v4.0.64/README_RU.md), который независимо поддерживает baituoo. Команда CC Switch и OpenAI не давали этому форку официального одобрения.
+AutoHi — неофициальный форк [CC Switch v4.0.65](https://github.com/farion1231/cc-switch/blob/v4.0.65/README_RU.md), который независимо поддерживает baituoo. Команда CC Switch и OpenAI не давали этому форку официального одобрения.
 
-**Перед обновлением**  До запуска 4.0.64 сохраните копию общей папки данных. Версия базы изменится с 31 на 32. Для возврата к 8.3.0 нужна копия до обновления. Для возобновления задач оставьте включёнными Codex и сеансы.
+**Перед обновлением**  Сохраните копию общей папки данных. Версии 4.0.65 и 4.0.64 используют схему базы данных 32. При обновлении с 8.3.0 схема меняется с 31 на 32. Для возврата к 8.3.0 нужна копия до обновления. Для возобновления задач оставьте включёнными Codex и сеансы.
 
 ## Возможности
 

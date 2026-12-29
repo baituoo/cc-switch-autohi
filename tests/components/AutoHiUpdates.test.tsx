@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: mocks.check }));
-vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "4.0.64" }));
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "4.0.65" }));
 vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
   invoke: mocks.invoke,
@@ -40,7 +40,7 @@ describe("AutoHi manual updates", () => {
       />,
     );
     expect(
-      await screen.findByText(/v4\.0\.64 \+ AutoHi\.1/),
+      await screen.findByText(/v4\.0\.65 \+ AutoHi\.1/),
     ).toBeInTheDocument();
     expect(screen.getByText("CC Switch AutoHi")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
