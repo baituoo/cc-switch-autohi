@@ -13,9 +13,15 @@ try {
     $config = Get-Content -Raw -LiteralPath src-tauri/tauri.conf.json | ConvertFrom-Json
     $version = $config.version
     $package = Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json
+    $release = Get-Content -Raw -LiteralPath autohi-release.json | ConvertFrom-Json
+    $releaseVersion = $release.releaseVersion
+    $expectedReleaseVersion = "$version-ah$($release.revision)"
     $cargo = Get-Content -Raw -LiteralPath src-tauri/Cargo.toml
     $crateVersion = [regex]::Match($cargo, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
-    if ($version -notmatch '^\d+\.\d+\.\d+$' -or $package.version -ne $version -or $crateVersion -ne $version) {
+    if ($version -notmatch '^\d+\.\d+\.\d+$' -or $package.version -ne $version -or $crateVersion -ne $version -or
+        $release.baseVersion -ne $version -or $release.revision -notmatch '^\d+$' -or [int]$release.revision -lt 1 -or
+        $release.label -ne "AutoHi.$($release.revision)" -or $releaseVersion -ne $expectedReleaseVersion -or
+        $release.tag -ne "autohi-v$releaseVersion") {
         throw 'Match the x.y.z version in package.json, Cargo.toml and tauri.conf.json.'
     }
     if ($config.productName -ne 'CC Switch AutoHi' -or $config.identifier -ne 'io.github.baituoo.cc-switch-autohi' -or
@@ -64,8 +70,8 @@ try {
         if ($name -notin $installed) { throw "Missing MSI file: $name" }
     }
 
-    $out = New-Item -ItemType Directory -Force -Path "release/$version"
-    $stem = "CC-Switch-AutoHi-$version-windows-x64"
+    $out = New-Item -ItemType Directory -Force -Path "release/$releaseVersion"
+    $stem = "CC-Switch-AutoHi-$releaseVersion-windows-x64"
     $setup = Join-Path $out.FullName "$stem.msi"
     $zip = Join-Path $out.FullName "$stem-portable.zip"
     Copy-Item -LiteralPath $msi.FullName -Destination $setup -Force
@@ -83,7 +89,7 @@ try {
     Get-FileHash -Algorithm SHA256 -LiteralPath $setup, $zip |
         ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), [IO.Path]::GetFileName($_.Path) } |
         Set-Content -Encoding ascii -LiteralPath (Join-Path $out.FullName 'SHA256SUMS.txt')
-    Write-Host "AutoHi $version artifacts ready in $($out.FullName)"
+    Write-Host "AutoHi $releaseVersion artifacts ready in $($out.FullName)"
 } finally {
     Pop-Location
 }

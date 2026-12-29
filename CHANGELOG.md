@@ -1,5 +1,13 @@
 # Changelog
 
+## AutoHi 4.0.64 · AutoHi.1 · Windows x64
+
+- Keep the internal application version at `4.0.64` while adding the independent AutoHi revision `AutoHi.1`.
+- Use `autohi-v4.0.64-ah1` for the GitHub tag and `4.0.64-ah1` in package names and the release folder. This avoids collisions with upstream CC Switch tags while preserving installer compatibility.
+- Keep the 4.0.64 application changes and the AutoHi 8.2.0 / 8.3.0 automation history below.
+
+**Release metadata** is stored in [`autohi-release.json`](autohi-release.json). Increase only `revision` for another AutoHi build on the same upstream base. Move `baseVersion` when syncing a newer upstream CC Switch release.
+
 ## AutoHi 4.0.64 · Windows x64
 
 - Merge [CC Switch v4.0.64](https://github.com/farion1231/cc-switch/releases/tag/v4.0.64), including app and feature controls, Step Code support and fixes for Codex workspace selection.

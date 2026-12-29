@@ -12,6 +12,7 @@ type Step = {
 };
 const read = (file: string) =>
   readFileSync(path.resolve(__dirname, "../..", file), "utf8");
+const autoHiRelease = JSON.parse(read("autohi-release.json"));
 const release = parse(read(".github/workflows/release.yml"));
 const steps = release.jobs.package.steps as Step[];
 const cache = steps.find((step) => step.id === "release-cache")!;
@@ -85,6 +86,16 @@ describe("AutoHi Windows packaging", () => {
     expect(config.plugins.updater).toBeUndefined();
     expect(JSON.parse(read(`src/whats-new/${version}.json`)).version).toBe(
       version,
+    );
+    expect(autoHiRelease).toMatchObject({
+      baseVersion: version,
+      revision: 1,
+      label: "AutoHi.1",
+      releaseVersion: "4.0.64-ah1",
+      tag: "autohi-v4.0.64-ah1",
+    });
+    expect(read("scripts/package-autohi.ps1")).toContain(
+      "CC-Switch-AutoHi-$releaseVersion-windows-x64",
     );
   });
 });
