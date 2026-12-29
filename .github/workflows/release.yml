@@ -80,6 +80,8 @@ jobs:
         run: >-
           pnpm exec vitest run
           tests/components/CodexHiTimer.test.tsx
+          tests/components/CodexAutomationStatus.test.tsx
+          tests/components/CodexOAuthSection.test.tsx
           tests/components/AutoHiUpdates.test.tsx
           tests/config/autoHiRelease.test.ts
           tests/config/readmeParity.test.ts

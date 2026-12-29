@@ -20,6 +20,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { providersApi, settingsApi } from "@/lib/api";
 import { useUpdate } from "@/contexts/UpdateContext";
 import { IN_APP_UPDATES, RELEASES_URL, REPOSITORY_URL } from "@/lib/updater";
+import autoHiRelease from "../../../autohi-release.json";
 import { Badge } from "@/components/ui/badge";
 import { WhatsNewDialog } from "@/components/WhatsNewDialog";
 import { startOnboardingTour } from "@/lib/onboardingTour";
@@ -212,7 +213,10 @@ export function AboutSection({
     updateInfo?.availableVersion,
   ]);
 
-  const displayVersion = version ?? t("common.unknown");
+  const displayVersion =
+    version === autoHiRelease.baseVersion
+      ? `${version} + ${autoHiRelease.label}`
+      : (version ?? t("common.unknown"));
 
   return (
     <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-surface">

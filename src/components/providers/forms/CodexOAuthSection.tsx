@@ -20,6 +20,7 @@ import {
 } from "./ManagedAccountRemoveDialog";
 import { useManagedAccountUsers } from "./hooks/useManagedAccountUsers";
 import CodexOauthAccountQuota from "@/components/CodexOauthAccountQuota";
+import { CodexAutomationStatus } from "@/components/CodexAutomationStatus";
 import { cn } from "@/lib/utils";
 import { useAccountQuotaPlans } from "@/lib/query/accountPlans";
 import {
@@ -470,6 +471,11 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
       })}
       helpSide={helpSide}
       accounts={rows}
+      notice={
+        showAccountQuota && isStatusSuccess && accounts.length > 0 ? (
+          <CodexAutomationStatus accounts={accounts} />
+        ) : undefined
+      }
       status={isStatusError ? "error" : isStatusSuccess ? "ready" : "loading"}
       statusErrorText={t("codexOauth.statusLoadFailed", {
         defaultValue: "无法加载 ChatGPT 账号状态，请重试。",

@@ -2,6 +2,8 @@
 
 ## AutoHi 4.0.64 · AutoHi.1 · Windows x64
 
+- Rank eligible Codex accounts by remaining five-hour quota, then by the earliest upcoming five-hour reset, remaining weekly quota and circular provider order. Recheck the active login and account bindings before switching. An earlier reset on another account never interrupts an active account with quota.
+- Show the current direct account, predicted or selected target, live recovery queues and the latest outcome in Auth Center. Each desktop thread shows its progress or the reason it was skipped or failed. The panel reads local status without requesting quota or launching Codex.
 - Keep the internal application version at `4.0.64` while adding the independent AutoHi revision `AutoHi.1`.
 - Use `autohi-v4.0.64-ah1` for the GitHub tag and `4.0.64-ah1` in package names and the release folder. This avoids collisions with upstream CC Switch tags while preserving installer compatibility.
 - Keep the 4.0.64 application changes and the AutoHi 8.2.0 / 8.3.0 automation history below.

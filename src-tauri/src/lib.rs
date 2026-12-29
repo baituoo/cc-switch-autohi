@@ -1579,6 +1579,7 @@ pub fn run() {
             commands::get_subscription_quota,
             commands::get_codex_oauth_quota,
             commands::codex_hi_timer,
+            commands::codex_automation_status,
             commands::codex_hi_timer_batch,
             commands::codex_timer_threads,
             commands::codex_timer_models,

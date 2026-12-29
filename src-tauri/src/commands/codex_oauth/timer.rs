@@ -6,8 +6,13 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Mutex, time::Duration};
 use tauri::{Emitter, Manager};
 
+#[path = "overview.rs"]
+mod overview;
 #[path = "recovery.rs"]
 mod recovery;
+#[path = "rotation.rs"]
+mod rotation;
+pub use overview::*;
 const V7_PROMPT: &str = "请继续上一轮未完成的任务，先检查已有进度，避免重复操作。";
 
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -34,6 +39,13 @@ pub struct Timer {
     last_at: i64,
     options: Options,
     recovery: Vec<recovery::Report>,
+    // Belongs to last_event, including when this account is now on standby.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    switch_target: Option<String>,
+    #[serde(skip)]
+    pending: Option<PendingSwitch>,
+    #[serde(skip)]
+    recovery_titles: BTreeMap<String, String>,
     // Ephemeral UI hint only. Zero means a recheck without a known wake time.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     wait_wake_at: Option<i64>,
@@ -48,6 +60,22 @@ pub struct Timer {
     next: i64,
 }
 type Timers = BTreeMap<String, Timer>;
+#[derive(Clone)]
+enum PendingSwitch {
+    Checking,
+    Selected(rotation::Target),
+}
+
+impl Timer {
+    fn record_selection(&mut self) {
+        if let Some(PendingSwitch::Selected(target)) = self.pending.take() {
+            self.switch_target = Some(target.account);
+            self.recovery.clear();
+            self.recovery_titles.clear();
+        }
+    }
+}
+
 pub struct Scheduler(Mutex<Timers>, tokio::sync::Mutex<()>, tauri::AppHandle);
 
 fn path() -> std::path::PathBuf {
@@ -335,9 +363,17 @@ pub fn start_hi_timers(manager: Arc<CodexOAuthManager>, app: tauri::AppHandle) -
                         let now = Utc::now().timestamp();
                         let (status, delay) =
                             result.ok().and_then(Result::ok).unwrap_or(("error", 120));
+                        let status = if status == "error"
+                            && matches!(t.pending, Some(PendingSwitch::Selected(_)))
+                        {
+                            "switch_failed"
+                        } else {
+                            status
+                        };
                         if t.status != status {
                             log::info!("Codex automation: {status}");
                         }
+                        t.record_selection();
                         if is_recovery_event(status) {
                             t.last_event = status.into();
                             t.last_at = now;
@@ -368,6 +404,9 @@ fn is_recovery_event(event: &str) -> bool {
     matches!(
         event,
         "unverified"
+            | "switch_failed"
+            | "recheck_failed"
+            | "default_failed"
             | "switched"
             | "continued"
             | "opened"
@@ -387,9 +426,6 @@ fn is_recovery_event(event: &str) -> bool {
             | "recovery_aborted"
     )
 }
-fn candidate(source: &str, target: &str, opted: bool, valid: bool) -> bool {
-    source != target && opted && valid
-}
 fn sessions_enabled() -> bool {
     Feature::Sessions.enabled_for(&AppType::Codex)
 }
@@ -399,37 +435,8 @@ fn can_send(o: &Options) -> bool {
 fn should_send(due: i64, now: i64, used: f64, weekly: f64) -> bool {
     due > 0 && now >= due && used == 0.0 && weekly < 100.
 }
-fn exhausted(five: f64, week: f64) -> bool {
-    five >= 100. || week >= 100.
-}
-fn available(q: &SubscriptionQuota) -> Option<(f64, f64, Option<i64>)> {
-    if !q.success {
-        return None;
-    }
-    let five = q.tiers.iter().find(|t| t.name == "five_hour")?;
-    let week = q.tiers.iter().find(|t| t.name == "seven_day")?;
-    let end = five
-        .resets_at
-        .as_deref()
-        .and_then(|v| DateTime::parse_from_rfc3339(v).ok())
-        .map(|v| v.timestamp() + 10);
-    Some((five.utilization, week.utilization, end))
-}
 fn active(s: &Scheduler) -> Option<String> {
-    if !app_enabled(&AppType::Codex) {
-        return None;
-    }
-    let state = s.2.try_state::<AppState>()?;
-    if crate::mode::current::is_proxy(&AppType::Codex) {
-        return None;
-    }
-    let card = ProviderService::current(&state, AppType::Codex).ok()?;
-    let cards = state.db.get_all_providers(&AppType::Codex).ok()?;
-    let p = cards.get(&card)?;
-    if p.category.as_deref() != Some("official") {
-        return None;
-    }
-    ProviderService::managed_codex_oauth_account_id(p)
+    rotation::Pool::read(s).ok()?.current
 }
 fn rotating(s: &Scheduler, id: &str) -> bool {
     s.0.lock()
@@ -444,91 +451,78 @@ async fn rotate(
     o: &Options,
 ) -> Result<(&'static str, i64), ()> {
     let guard = s.1.lock().await;
-    if active(s).as_deref() != Some(id) {
+    let pool = rotation::Pool::read(s)?;
+    if pool.current.as_deref() != Some(id) {
         return Ok(("standby", 90));
     }
     if !desktop::matches_account(m, id).await {
         return Ok(("identity", 90));
     }
-    let cards =
-        s.2.state::<AppState>()
-            .db
-            .get_all_providers(&AppType::Codex)
-            .map_err(|_| ())?;
-    let mut candidates: Vec<_> = cards
-        .values()
-        .filter(|p| p.category.as_deref() == Some("official"))
-        .filter_map(|p| {
-            Some((
-                ProviderService::managed_codex_oauth_account_id(p)?,
-                p.id.clone(),
-            ))
-        })
-        .collect();
-    if let Some(i) = candidates.iter().position(|(x, _)| x == id) {
-        let n = candidates.len();
-        candidates.rotate_left((i + 1) % n)
+    let valid = rotation::valid_accounts(m).await;
+    let cards = {
+        let mut map = s.0.lock().unwrap();
+        map.get_mut(id).ok_or(())?.pending = Some(PendingSwitch::Checking);
+        pool.candidates(&map, &valid)
+    };
+    let target = match rotation::select(s, m, cards).await {
+        Ok(target) => target,
+        Err(rotation::Miss::Unavailable) => return Ok(("quota_unavailable", 90)),
+        Err(rotation::Miss::NoCandidates | rotation::Miss::Exhausted) => return Ok(("none", 90)),
+    };
+    s.0.lock().unwrap().get_mut(id).ok_or(())?.pending =
+        Some(PendingSwitch::Selected(target.clone()));
+    let other = &target.account;
+    let plan = if o.restart && sessions_enabled() {
+        match recovery::discover(o).await {
+            Ok(plan) => Some(plan),
+            Err(reason) => return Ok((reason, 60)),
+        }
+    } else {
+        None
+    };
+    let Some(fresh) = rotation::query(s, m, id).await else {
+        return Ok(("recheck_failed", 60));
+    };
+    // A manual switch, logout, deleted/rebound card, or a reset while the
+    // desktop scan was running invalidates the plan. Never switch on old ids.
+    if !fresh.exhausted() || !desktop::matches_account(m, id).await {
+        return Ok(("changed", 60));
     }
-    let accounts = m.list_accounts().await;
-    for (other, card) in candidates {
-        if !candidate(
-            id,
-            &other,
-            rotating(s, &other),
-            accounts.iter().any(|a| a.id == other && !a.reauth_required),
-        ) {
-            continue;
-        }
-        let Ok(q) = query_codex_oauth_quota_for(m, &other).await else {
-            continue;
-        };
-        let Some((five, week, _)) = available(&q) else {
-            continue;
-        };
-        if exhausted(five, week) || !(five >= 0. && week >= 0.) {
-            continue;
-        }
-        let plan = if o.restart && sessions_enabled() {
-            match recovery::discover(o).await {
-                Ok(plan) => Some(plan),
-                Err(reason) => return Ok((reason, 60)),
-            }
-        } else {
-            None
-        };
-        let fresh = query_codex_oauth_quota_for(m, id).await.map_err(|_| ())?;
-        let (f, w, _) = available(&fresh).ok_or(())?;
-        if !exhausted(f, w)
-            || !rotating(s, &other)
-            || active(s).as_deref() != Some(id)
-            || !desktop::matches_account(m, id).await
-            || !app_enabled(&AppType::Codex)
-        {
-            return Ok(("changed", 60));
-        }
-        crate::commands::switch_provider(s.2.clone(), "codex".to_owned(), card.clone())
-            .await
-            .map_err(|_| ())?;
-        let _ = s.2.emit(
-            "provider-switched",
-            serde_json::json!({"appType":"codex","providerId":card}),
-        );
-        crate::tray::schedule_tray_refresh(&s.2);
-        if active(s).as_deref() != Some(other.as_str())
-            || !desktop::matches_account(m, &other).await
-        {
-            return Ok(("unverified", 120));
-        }
-        m.set_default_account(&other).await.map_err(|_| ())?;
-        log::info!("Codex timer: verified account change");
-        if let Some(plan) = plan {
-            let event = recovery::run(s, m, id, &other, o, plan, guard).await;
-            log::info!("Codex recovery: batch outcome={event}");
-            return Ok((event, 120));
-        }
-        return Ok(("switched", 120));
+    let valid = rotation::valid_accounts(m).await;
+    if !rotation::Pool::read(s)?.still_eligible(id, &target, &s.0.lock().unwrap(), &valid) {
+        return Ok(("changed", 60));
     }
-    Ok(("none", 90))
+    if target
+        .quota
+        .resets_at
+        .is_some_and(|end| end <= Utc::now().timestamp())
+    {
+        return Ok(("changed", 5));
+    }
+    if crate::commands::switch_provider(s.2.clone(), "codex".to_owned(), target.provider.clone())
+        .await
+        .is_err()
+    {
+        return Ok(("switch_failed", 90));
+    }
+    let _ = s.2.emit(
+        "provider-switched",
+        serde_json::json!({"appType":"codex","providerId":target.provider}),
+    );
+    crate::tray::schedule_tray_refresh(&s.2);
+    if active(s).as_deref() != Some(other.as_str()) || !desktop::matches_account(m, other).await {
+        return Ok(("unverified", 120));
+    }
+    if m.set_default_account(other).await.is_err() {
+        return Ok(("default_failed", 120));
+    }
+    log::info!("Codex timer: verified account change");
+    if let Some(plan) = plan {
+        let event = recovery::run(s, m, id, other, o, plan, guard).await;
+        log::info!("Codex recovery: batch outcome={event}");
+        return Ok((event, 120));
+    }
+    Ok(("switched", 120))
 }
 async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'static str, i64), ()> {
     if !app_enabled(&AppType::Codex) {
@@ -540,8 +534,11 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
         save(&map).map_err(|_| ())?;
         return Ok(("removed", 0));
     }
-    let q = query_codex_oauth_quota_for(m, id).await.map_err(|_| ())?;
-    let (five, week, end) = available(&q).ok_or(())?;
+    let Some(quota) = rotation::query(s, m, id).await else {
+        return Ok(("quota_failed", 120));
+    };
+    let (five, week) = (quota.five_used, quota.week_used);
+    let end = quota.resets_at.map(|v| v + 10);
     let now = Utc::now().timestamp();
     let (due, o) = {
         let mut map = s.0.lock().unwrap();
@@ -556,7 +553,7 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
         }
         result
     };
-    if exhausted(five, week) {
+    if quota.exhausted() {
         if o.rotate {
             return rotate(s, m, id, &o).await;
         }
@@ -807,10 +804,9 @@ mod tests {
     }
     #[test]
     fn rotation_and_resume() {
-        assert!(candidate("a", "b", true, true));
-        assert!(!candidate("a", "a", true, true));
-        assert!(!candidate("a", "b", false, true));
-        assert!(!candidate("a", "b", true, false));
+        assert!(is_recovery_event("switch_failed"));
+        assert!(is_recovery_event("default_failed"));
+        assert!(is_recovery_event("recheck_failed"));
         assert!(is_recovery_event("batch_done"));
         assert!(is_recovery_event("partial"));
         assert!(!is_recovery_event("standby"));
@@ -818,9 +814,6 @@ mod tests {
     }
     #[test]
     fn quota_guard() {
-        assert!(exhausted(100., 0.));
-        assert!(exhausted(0., 100.));
-        assert!(!exhausted(99., 99.));
         assert!(should_send(100, 101, 0., 15.));
         for (due, now, used, weekly) in [
             (0, 100, 0., 1.),

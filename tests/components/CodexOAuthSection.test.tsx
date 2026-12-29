@@ -32,6 +32,14 @@ vi.mock("@/components/CodexOauthAccountQuota", () => ({
   },
 }));
 
+vi.mock("@/components/CodexAutomationStatus", () => ({
+  CodexAutomationStatus: ({ accounts }: { accounts: { id: string }[] }) => (
+    <div data-testid="automation-status">
+      {accounts.map((a) => a.id).join(",")}
+    </div>
+  ),
+}));
+
 vi.mock("@/components/providers/forms/CopilotAuthSection", () => ({
   CopilotAuthSection: () => <div />,
 }));
@@ -147,6 +155,7 @@ describe("CodexOAuthSection", () => {
 
     expect(mocks.renderAccountQuota).not.toHaveBeenCalled();
     expect(screen.queryByTestId("account-quota")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("automation-status")).not.toBeInTheDocument();
   });
 
   it("renders account quota in Auth Center", () => {
@@ -158,6 +167,9 @@ describe("CodexOAuthSection", () => {
 
     expect(mocks.renderAccountQuota).toHaveBeenCalledWith("account-1");
     expect(mocks.renderAccountQuota).toHaveBeenCalledWith("account-2");
+    expect(screen.getByTestId("automation-status")).toHaveTextContent(
+      "account-1,account-2",
+    );
     expect(
       screen.getAllByTestId("account-quota").map((quota) => quota.textContent),
     ).toEqual(["account-1", "account-2"]);

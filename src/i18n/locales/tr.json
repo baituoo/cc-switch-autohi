@@ -1983,6 +1983,30 @@
     "terminalNeedsAdd": "Terminalin modelini seçebilmesi için önce bu sağlayıcıyı Copilot'a ekleyin."
   },
   "codexAutomation": {
+    "overview": {
+      "title": "Otomatik geçiş ve kurtarma",
+      "empty": "Kurtarma kuyruğu boş",
+      "current": "Doğrudan bağlı hesap",
+      "unmanaged": "Yönetilen resmi bir hesap doğrudan bağlı değil",
+      "preview": "Olası hedef",
+      "selected": "Seçilen hedef",
+      "unknownAccount": "Hesap kaldırıldı veya kullanılamıyor",
+      "checking": "Aday hesapların kotaları kontrol ediliyor…",
+      "reauth": "Mevcut hesapta yeniden oturum açın",
+      "off": "Bu hesap için otomatik geçiş kapalı",
+      "noCandidates": "Geçişe katılan, oturum açmış başka bir resmi doğrudan bağlantı hesabı yok",
+      "unknown": "Adayların güncel kotaları bekleniyor",
+      "exhausted": "Tüm adaylar beş saatlik veya haftalık sınıra ulaştı",
+      "quota": "Beş saatlik kalan {{five}} · Haftalık kalan {{week}}",
+      "reset": "Beş saatlik kota {{time}} sonra sıfırlanacak",
+      "policy": "Beş saatlik kotası en fazla kalan hesap seçilir. Eşitse daha erken sıfırlanan tercih edilir. Geçişten önce kotalar tekrar kontrol edilir.",
+      "identity": "Codex oturumunun mevcut doğrudan bağlantı hesabıyla eşleştiği doğrulanamadı. Oturumu kontrol edin.",
+      "error": "Son otomatik kontrol veya işlem başarısız oldu. Yeniden denenecek.",
+      "quota_unavailable": "Bazı adayların kotaları kontrol edilemedi. Henüz uygun hedef yok. Yeniden denenecek.",
+      "active": "Kurtarılıyor",
+      "latest": "Son geçiş denemesi",
+      "queue": "Kurtarma kuyruğu"
+    },
     "effort": {
       "low": "Düşük",
       "medium": "Orta",
@@ -1993,6 +2017,10 @@
       "persistent": "Sürekli"
     },
     "status": {
+      "switch_failed": "Geçiş başarısız",
+      "recheck_failed": "Kontrol başarısız",
+      "default_failed": "Varsayılan değişmedi",
+      "quota_unavailable": "Kota bilinmiyor",
       "review": "Ayarları kontrol edin",
       "none": "Alternatif yok",
       "standby": "Doğrudan bağlantı bekleniyor",
@@ -2023,6 +2051,9 @@
       "recovery_aborted": "Kurtarma durduruldu"
     },
     "event": {
+      "switch_failed": "Doğrudan hesap geçişi tamamlanamadı. Hedef hesabın oturumunu ve bağlantısını kontrol edin.",
+      "recheck_failed": "Mevcut kota tekrar doğrulanamadığı için geçiş iptal edildi.",
+      "default_failed": "Hesap değiştirildi ancak varsayılan hesap güncellenemedi. Kurtarma başlatılmadı.",
       "switched": "Hesap değiştirildi",
       "unverified": "Hesap değiştirildi ancak yeni hesap doğrulanamadı.",
       "continued": "Hesap değiştirildi ve devam komutu gönderildi.",
@@ -2130,7 +2161,7 @@
     "useDefaultEffort": "Varsayılan düzeyi kullan",
     "message": "Mesaj",
     "rotate": "Kota dolduğunda otomatik geçişe katıl",
-    "rotateHint": "Doğrudan bağlı en az iki resmî hesapta etkinleştirin. Beş saatlik veya haftalık sınır dolunca kotası kalan bir sonraki hesaba geçilir.",
+    "rotateHint": "En az iki resmi doğrudan bağlantı hesabında etkinleştirin. Bir sınıra ulaşıldığında kalan beş saatlik kota, en erken sıfırlama ve kalan haftalık kota sırasıyla değerlendirilir. Eşitlik sürerse liste sırası döngüsel olarak kullanılır.",
     "restart": "Bu hesaptan geçiş yapınca Codex’i yeniden başlat",
     "restartHint": "Masaüstü uygulamasını normal şekilde kapatıp açmayı dener. Başka görevler sürerken uygulamayı zorla kapatmaz.",
     "target": "Kurtarılacak sohbetler",

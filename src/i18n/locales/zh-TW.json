@@ -2051,6 +2051,30 @@
     "terminalNeedsAdd": "請先把這一家新增到 Copilot，終端機才能選到它的模型。"
   },
   "codexAutomation": {
+    "overview": {
+      "title": "自動切換帳號與復原",
+      "empty": "復原佇列為空",
+      "current": "目前直連帳號",
+      "unmanaged": "未使用受管理的官方直連帳號",
+      "preview": "預計切換至",
+      "selected": "已選目標",
+      "unknownAccount": "帳號已移除或無法使用",
+      "checking": "正在確認備選帳號額度…",
+      "reauth": "目前帳號需要重新登入",
+      "off": "目前帳號未啟用自動切換",
+      "noCandidates": "沒有其他已登入且參與切換的官方直連帳號",
+      "unknown": "等待備選帳號的最新額度",
+      "exhausted": "所有備選帳號的五小時或每週額度已用完",
+      "quota": "五小時剩餘 {{five}} · 每週剩餘 {{week}}",
+      "reset": "五小時額度將在 {{time}} 後重設",
+      "policy": "優先選五小時餘額多的帳號，同額時優先使用較早重設的帳號。切換前會再次確認。",
+      "identity": "無法確認 Codex 登入身分與目前直連帳號一致，請檢查登入狀態。",
+      "error": "上次自動化檢查或執行失敗，稍後將重試。",
+      "quota_unavailable": "部分備選帳號的額度查詢失敗，目前找不到可用目標，將自動重試。",
+      "active": "正在復原",
+      "latest": "最近一次切換嘗試",
+      "queue": "復原佇列"
+    },
     "effort": {
       "low": "低",
       "medium": "中",
@@ -2061,6 +2085,10 @@
       "persistent": "持續"
     },
     "status": {
+      "switch_failed": "切換失敗",
+      "recheck_failed": "複查失敗",
+      "default_failed": "預設帳號未更新",
+      "quota_unavailable": "備選額度未知",
       "review": "請檢查設定",
       "none": "無可用備選",
       "standby": "等待直連",
@@ -2091,6 +2119,9 @@
       "recovery_aborted": "恢復已停止"
     },
     "event": {
+      "switch_failed": "無法完成直連帳號切換，請檢查目標帳號登入和綁定。",
+      "recheck_failed": "無法再次確認目前額度，已取消本次切換。",
+      "default_failed": "已切換，但預設帳號更新失敗，未執行自動復原。",
       "switched": "已切換帳號",
       "unverified": "已切換，無法驗證新帳號",
       "continued": "已切換帳號並傳送接續指令",
@@ -2198,7 +2229,7 @@
     "useDefaultEffort": "沿用預設強度",
     "message": "傳送內容",
     "rotate": "參與額度用盡自動切換",
-    "rotateHint": "請至少為兩個官方直連帳號啟用。五小時或每週額度用完時，自動切換至下一個有餘額的帳號。",
+    "rotateHint": "至少為兩個官方直連帳號啟用。五小時或每週額度用完時，優先選五小時餘額最多的帳號。同額時選較早重設的帳號，再比較每週餘額，最後依清單循環順序選擇。",
     "restart": "切出此帳號後重新啟動 Codex",
     "restartHint": "嘗試正常結束並重新開啟桌面版。有其他工作執行時不會強制結束。",
     "target": "恢復目標",

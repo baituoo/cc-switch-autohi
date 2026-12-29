@@ -2051,6 +2051,30 @@
     "terminalNeedsAdd": "Fügen Sie diesen Anbieter zuerst zu Copilot hinzu, damit das Terminal sein Modell auswählen kann."
   },
   "codexAutomation": {
+    "overview": {
+      "title": "Automatischer Wechsel und Wiederherstellung",
+      "empty": "Warteschlange leer",
+      "current": "Aktuelles Konto im Direktmodus",
+      "unmanaged": "Kein verwaltetes offizielles Konto im Direktmodus",
+      "preview": "Voraussichtliches Ziel",
+      "selected": "Gewähltes Ziel",
+      "unknownAccount": "Konto entfernt oder nicht verfügbar",
+      "checking": "Kontingente der Ersatzkonten werden geprüft…",
+      "reauth": "Bitte erneut beim aktuellen Konto anmelden",
+      "off": "Automatischer Wechsel für dieses Konto aus",
+      "noCandidates": "Kein weiteres angemeldetes offizielles Konto im Direktmodus nimmt teil",
+      "unknown": "Warte auf aktuelle Kontingente der Ersatzkonten",
+      "exhausted": "Alle Ersatzkonten haben das Fünfstunden- oder Wochenlimit erreicht",
+      "quota": "5 Stunden übrig {{five}} · Woche übrig {{week}}",
+      "reset": "5-Stunden-Kontingent wird in {{time}} zurückgesetzt",
+      "policy": "Das größte verbleibende 5-Stunden-Kontingent hat Vorrang. Bei Gleichstand zählt der frühere Reset. Vor dem Wechsel erfolgt eine erneute Prüfung.",
+      "identity": "Die Anmeldung in Codex konnte dem aktuellen Direktkonto nicht zugeordnet werden. Bitte Anmeldung prüfen.",
+      "error": "Letzte automatische Prüfung oder Aktion fehlgeschlagen. Ein neuer Versuch folgt.",
+      "quota_unavailable": "Einige Kontingente konnten nicht geprüft werden. Noch kein Ziel verfügbar. Ein neuer Versuch folgt.",
+      "active": "Wiederherstellung läuft",
+      "latest": "Letzter Wechselversuch",
+      "queue": "Wiederherstellungswarteschlange"
+    },
     "effort": {
       "low": "Niedrig",
       "medium": "Mittel",
@@ -2061,6 +2085,10 @@
       "persistent": "Dauerhaft"
     },
     "status": {
+      "switch_failed": "Wechsel fehlgeschlagen",
+      "recheck_failed": "Prüfung fehlgeschlagen",
+      "default_failed": "Standard unverändert",
+      "quota_unavailable": "Kontingent unbekannt",
       "review": "Einstellungen prüfen",
       "none": "Kein Ersatzkonto",
       "standby": "Warte auf Direktverbindung",
@@ -2091,6 +2119,9 @@
       "recovery_aborted": "Wiederaufnahme gestoppt"
     },
     "event": {
+      "switch_failed": "Wechsel des Direktkontos fehlgeschlagen. Anmeldung und Verknüpfung des Zielkontos prüfen.",
+      "recheck_failed": "Wechsel abgebrochen, da das aktuelle Kontingent nicht erneut geprüft werden konnte.",
+      "default_failed": "Konto gewechselt, aber das Standardkonto konnte nicht aktualisiert werden. Keine Wiederherstellung.",
       "switched": "Konto gewechselt",
       "unverified": "Konto gewechselt. Das neue Konto konnte nicht bestätigt werden.",
       "continued": "Konto gewechselt und Folgeanweisung gesendet.",
@@ -2198,7 +2229,7 @@
     "useDefaultEffort": "Standardstufe verwenden",
     "message": "Nachricht",
     "rotate": "An automatischem Kontowechsel teilnehmen",
-    "rotateHint": "Für mindestens zwei direkt verbundene offizielle Konten aktivieren. Beim 5-Stunden- oder Wochenlimit wird zum nächsten Konto mit Restkontingent gewechselt.",
+    "rotateHint": "Für mindestens zwei offizielle Direktkonten aktivieren. Bei Erreichen eines Limits zählt zuerst das größte verbleibende 5-Stunden-Kontingent, dann der früheste Reset und danach das größte verbleibende Wochenkontingent. Bei Gleichstand gilt die zyklische Listenreihenfolge.",
     "restart": "Codex nach Verlassen dieses Kontos neu starten",
     "restartHint": "Versucht, die Desktop-App regulär zu beenden und neu zu starten. Bei laufenden Aufgaben wird das Beenden nicht erzwungen.",
     "target": "Fortzusetzende Chats",

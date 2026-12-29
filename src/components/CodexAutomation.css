@@ -1,3 +1,18 @@
+@container (min-width: 480px) {
+  .codex-status .codex-status-accounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .codex-recovery-list .codex-recovery-row {
+    grid-template-columns: minmax(0, 1fr) fit-content(56%) auto;
+  }
+  .codex-recovery-row .codex-recovery-result {
+    grid-column: 2;
+  }
+  .codex-recovery-row .codex-recovery-time {
+    grid-column: 3;
+  }
+}
+
 /* Only Codex account rows have the automation button beside their quotas. */
 @container (max-width: 720px) {
   .auth-account-row:has(.codex-automation) {

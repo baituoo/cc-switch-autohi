@@ -2051,6 +2051,30 @@
     "terminalNeedsAdd": "Add this provider to Copilot first so the terminal can select its model."
   },
   "codexAutomation": {
+    "overview": {
+      "title": "Automatic switching and recovery",
+      "empty": "Recovery queue empty",
+      "current": "Current direct account",
+      "unmanaged": "No managed official account in direct mode",
+      "preview": "Predicted target",
+      "selected": "Selected target",
+      "unknownAccount": "Account removed or unavailable",
+      "checking": "Checking candidate quotas…",
+      "reauth": "Sign in to the current account again",
+      "off": "Automatic switching is off for this account",
+      "noCandidates": "No other signed-in official direct account has opted in",
+      "unknown": "Waiting for updated candidate quotas",
+      "exhausted": "Every candidate has reached its five-hour or weekly limit",
+      "quota": "Five-hour remaining {{five}} · Weekly remaining {{week}}",
+      "reset": "Five-hour reset in {{time}}",
+      "policy": "The most five-hour quota left wins. Ties favor the earliest reset. Quotas are checked again before switching.",
+      "identity": "Could not verify that Codex is signed in to the current direct account. Check the login.",
+      "error": "The last automatic check or action failed. AutoHi will retry.",
+      "quota_unavailable": "Some candidate quotas could not be checked. No target is available yet. AutoHi will retry.",
+      "active": "Recovering",
+      "latest": "Last switch attempt",
+      "queue": "Recovery queue"
+    },
     "effort": {
       "low": "Low",
       "medium": "Medium",
@@ -2061,6 +2085,10 @@
       "persistent": "Persistent"
     },
     "status": {
+      "switch_failed": "Switch failed",
+      "recheck_failed": "Recheck failed",
+      "default_failed": "Default unchanged",
+      "quota_unavailable": "Quota unknown",
       "review": "Review settings",
       "none": "No alternative",
       "standby": "Awaiting direct mode",
@@ -2091,6 +2119,9 @@
       "recovery_aborted": "Recovery stopped"
     },
     "event": {
+      "switch_failed": "Could not complete the direct account switch. Check the target login and binding.",
+      "recheck_failed": "Switch cancelled because the current quota could not be verified again.",
+      "default_failed": "Account switched, but updating the default failed. Recovery did not run.",
       "switched": "Account switched",
       "unverified": "Switched, but could not verify the new account.",
       "continued": "Switched accounts and sent the follow-up.",
@@ -2198,7 +2229,7 @@
     "useDefaultEffort": "Use default effort",
     "message": "Message",
     "rotate": "Include this account in automatic switching",
-    "rotateHint": "Enable for at least two official accounts in direct mode. When the five-hour or weekly limit is reached, switch to the next account with quota.",
+    "rotateHint": "Enable for at least two official direct accounts. At either limit, prefer the most five-hour quota left, then the earliest reset, then the most weekly quota left. Break remaining ties in circular list order.",
     "restart": "Restart Codex after switching away from this account",
     "restartHint": "Tries to quit and reopen the desktop app normally. It will not force a quit while other tasks are running.",
     "target": "Threads to resume",

@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { fieldClass } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { RecoveryList, type Recovery } from "./CodexRecoveryList";
 import {
   CodexTimerBatch,
   type AutomationAccount,
@@ -49,13 +50,6 @@ export type CodexAutomationOptions = {
   proceed: boolean;
   auto_resume: boolean;
   resume_prompt: string;
-};
-type Recovery = {
-  thread_id: string;
-  state: string;
-  at: number;
-  submitted?: boolean;
-  started?: boolean;
 };
 type Timer = {
   due: number;
@@ -87,109 +81,6 @@ const field = cn(
   "block h-9 min-w-0 truncate pe-2 dark:[color-scheme:dark]",
 );
 const fieldLabel = "grid min-w-0 gap-1.5 text-body font-medium text-fg-2";
-const recoveryTones: Record<string, string> = {
-  queued: "text-fg-2",
-  checking: "text-action-text",
-  submitting: "text-action-text",
-  submitted: "text-action-text",
-  running: "text-success-text",
-  completed: "text-success-text",
-  changed: "text-fg-2",
-  busy: "text-fg-2",
-  writer_busy: "text-warning-text",
-  desktop_busy: "text-warning-text",
-  queue_failed: "text-danger-text",
-  queue_busy: "text-fg-2",
-  queue_pending: "text-warning-text",
-  withdrawn: "text-warning-text",
-  open_failed: "text-danger-text",
-  duplicate: "text-fg-2",
-  read_failed: "text-danger-text",
-  resume_failed: "text-danger-text",
-  submit_failed: "text-danger-text",
-  unconfirmed: "text-warning-text",
-  interrupted: "text-warning-text",
-  turn_failed: "text-danger-text",
-  quota: "text-danger-text",
-  rate_limited: "text-warning-text",
-  auth_failed: "text-danger-text",
-  context_full: "text-danger-text",
-  network_failed: "text-danger-text",
-  server_busy: "text-warning-text",
-  unverified: "text-warning-text",
-  account_failed: "text-danger-text",
-  blocked: "text-danger-text",
-  restart_failed: "text-danger-text",
-  aborted: "text-warning-text",
-  save_failed: "text-danger-text",
-  needs_input: "text-warning-text",
-  timeout: "text-danger-text",
-};
-
-function RecoveryList({
-  results,
-  threads,
-}: {
-  results: Recovery[];
-  threads: Thread[];
-}) {
-  const { t, i18n } = useTranslation();
-  return (
-    <section aria-label={t("codexAutomation.latestRecovery")} className="pt-1">
-      <div className="flex items-center justify-between gap-2 pb-1">
-        <h3 className="text-strong">{t("codexAutomation.latestRecovery")}</h3>
-        <span className="text-caption tabular-nums text-fg-3">
-          {t("codexAutomation.threadCount", { count: results.length })}
-        </span>
-      </div>
-      <ol aria-live="polite" className="divide-y divide-border">
-        {results.map(({ thread_id, state, at, submitted, started }) => {
-          const name = threads.find((t) => t.id === thread_id)?.name;
-          const progress = ["submitted", "running", "completed"].includes(state)
-            ? ""
-            : [
-                submitted && t("codexAutomation.submitted"),
-                started && t("codexAutomation.started"),
-              ]
-                .filter(Boolean)
-                .join(" · ");
-          const tone = recoveryTones[state] ?? "text-fg-2";
-          const label = t(`codexAutomation.recovery.${state}`, {
-            defaultValue: t("codexAutomation.recovery.unknown"),
-          });
-          return (
-            <li
-              key={thread_id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-2 min-[540px]:grid-cols-[minmax(0,1fr)_auto_auto]"
-            >
-              <span className="truncate text-body">
-                {name ||
-                  t("codexAutomation.thread", { id: thread_id.slice(-6) })}
-              </span>
-              <span
-                className={cn(
-                  "col-span-2 text-caption min-[540px]:col-span-1",
-                  tone,
-                )}
-              >
-                {progress && progress + " · "}
-                {state === "unconfirmed" && submitted
-                  ? t("codexAutomation.recovery.unconfirmedResult")
-                  : label}
-              </span>
-              <span className="col-start-2 row-start-1 text-caption tabular-nums text-fg-3 min-[540px]:col-start-3">
-                {new Date(at * 1000).toLocaleTimeString(i18n.language, {
-                  hour12: false,
-                })}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
 function SettingSwitch({
   title,
   hint,
@@ -423,6 +314,7 @@ function HiToggle({
         });
         setTimer(next);
       }
+      window.dispatchEvent(new Event("codex-automation-updated"));
       setBatch(false);
       setDraft(undefined);
       setMessage("");
@@ -511,9 +403,11 @@ function HiToggle({
     ? t("codexAutomation.readFailed")
     : wakeAt !== undefined
       ? t("codexAutomation.waiting")
-      : timer?.status
-        ? t(`codexAutomation.status.${timer.status}`, { defaultValue: when })
-        : when;
+      : timer?.status === "quota_failed"
+        ? t("quota.failed")
+        : timer?.status
+          ? t(`codexAutomation.status.${timer.status}`, { defaultValue: when })
+          : when;
   const charCount = Array.from(draft?.resume_prompt ?? "").length;
   return (
     <div

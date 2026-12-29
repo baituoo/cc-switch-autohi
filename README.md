@@ -13,7 +13,8 @@ English | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日�
 | When | What AutoHi can do |
 | --- | --- |
 | An account enters a fresh five-hour window | Send a configurable message (default `hi`). Temporary messages can run for an inactive account without changing the active account. |
-| The active account runs out of quota | Switch to another participating direct account with usable five-hour and weekly quota. If none qualifies, keep checking. |
+| The active account runs out of quota | Among eligible accounts with quota in both windows, prefer the most five-hour quota left. Break ties by earliest five-hour reset, remaining weekly quota and circular list order. |
+| Check progress | See the current direct account, predicted or selected target, recovery queue and per-thread failure reasons in Auth Center. |
 | A switch interrupts your work | Wait for Codex desktop to become idle and request a normal restart. Reopen a selected thread or resume recent quota failures in order. Each confirmed start lets the next thread proceed. The default prompt is `继续`. |
 | Several accounts need the same setup | Preview changes and apply timer settings, switching and recovery settings, or both to selected accounts. |
 

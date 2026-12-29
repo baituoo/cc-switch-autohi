@@ -3,6 +3,20 @@
   "items": [
     {
       "type": "new",
+      "zh": "AutoHi.1 在授权中心显示当前账号、切号目标、恢复队列和失败原因",
+      "zh-TW": "AutoHi.1 在授權中心顯示目前帳號、切換目標、復原佇列與失敗原因",
+      "en": "AutoHi.1 shows the current account, switch target, recovery queue and errors in Auth Center",
+      "ja": "AutoHi.1 で現在のアカウント、切り替え先、復元キュー、失敗理由を認証センターに表示"
+    },
+    {
+      "type": "improve",
+      "zh": "自动切号优先选五小时额度剩余最多的账号，同额时先用更早刷新的",
+      "zh-TW": "自動切換優先選五小時額度剩餘最多的帳號，同額時先用較早重設的",
+      "en": "Switch to the account with the most five-hour quota left, favoring earlier resets on ties",
+      "ja": "5時間枠の残量が多いアカウントを優先し、同じ場合はリセットが早い方を選択"
+    },
+    {
+      "type": "new",
       "zh": "用不到的应用可以停用，MCP、路由等功能也可以单独关掉",
       "zh-TW": "用不到的應用程式可以停用，MCP、路由等功能也可以單獨關掉",
       "en": "Turn off the apps you don't use, and features such as MCP or routing",

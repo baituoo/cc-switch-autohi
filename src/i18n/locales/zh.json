@@ -2051,6 +2051,30 @@
     "terminalNeedsAdd": "先把这一家添加到 Copilot，终端才能选到它的模型。"
   },
   "codexAutomation": {
+    "overview": {
+      "title": "自动切号与恢复",
+      "empty": "恢复队列为空",
+      "current": "当前直连账号",
+      "unmanaged": "未使用托管的官方直连账号",
+      "preview": "预计切换至",
+      "selected": "已选目标",
+      "unknownAccount": "账号已移除或不可用",
+      "checking": "正在核对备选账号额度…",
+      "reauth": "当前账号需要重新登录",
+      "off": "当前账号未开启自动切号",
+      "noCandidates": "没有其他已登录且参与切号的官方直连账号",
+      "unknown": "等待备选账号的最新额度",
+      "exhausted": "所有备选账号的五小时或周额度已用完",
+      "quota": "五小时剩余 {{five}} · 周剩余 {{week}}",
+      "reset": "五小时额度将在 {{time}} 后刷新",
+      "policy": "优先选五小时余量多的账号，同额时先用更早刷新的。切号前会重新核对。",
+      "identity": "无法确认 Codex 登录身份与当前直连账号一致，请检查登录状态。",
+      "error": "上次自动化检查或执行失败，稍后将重试。",
+      "quota_unavailable": "部分备选账号的额度查询失败，暂未找到可用目标，将自动重试。",
+      "active": "正在恢复",
+      "latest": "最近一次切号尝试",
+      "queue": "恢复队列"
+    },
     "effort": {
       "low": "低",
       "medium": "中",
@@ -2061,6 +2085,10 @@
       "persistent": "持续"
     },
     "status": {
+      "switch_failed": "切号失败",
+      "recheck_failed": "复核失败",
+      "default_failed": "默认账号未更新",
+      "quota_unavailable": "备选额度未知",
       "review": "请复核设置",
       "none": "无可用备选",
       "standby": "等待直连",
@@ -2091,6 +2119,9 @@
       "recovery_aborted": "恢复已停止"
     },
     "event": {
+      "switch_failed": "未能完成直连账号切换，请检查目标账号登录和绑定。",
+      "recheck_failed": "切号前无法复核当前额度，已取消本次切换。",
+      "default_failed": "已切号，但默认账号更新失败，未执行自动恢复。",
       "switched": "已切换账号",
       "unverified": "已切换，未能核实新账号",
       "continued": "已切换账号并发送续发指令",
@@ -2198,7 +2229,7 @@
     "useDefaultEffort": "沿用默认强度",
     "message": "发送内容",
     "rotate": "参与额度耗尽自动切号",
-    "rotateHint": "至少为两个直连官方账号开启。五小时或周额度用完时，自动切换到下一个有余量的账号。",
+    "rotateHint": "至少为两个官方直连账号开启。五小时或周额度用完时，优先选五小时余量最多的账号。余量相同则优先选更早刷新的，再比较周余量，最后按列表循环顺序选择。",
     "restart": "切出此账号后重启 Codex",
     "restartHint": "尝试正常退出并重开桌面端。有其他任务运行时不会强制退出。",
     "target": "恢复目标",

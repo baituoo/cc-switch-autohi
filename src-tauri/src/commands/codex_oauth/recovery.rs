@@ -98,6 +98,8 @@ pub(super) struct Plan {
     since: i64,
     jobs: Vec<Job>,
     unread: Vec<String>,
+    // Desktop titles only. Never fall back to the message preview or save to disk.
+    titles: BTreeMap<String, String>,
     incomplete: bool,
     live: bool,
     // Only turns already running before the switch may join this batch later.
@@ -121,10 +123,23 @@ impl Plan {
             if self.live_turns.get(&job.thread) == Some(&job.turn)
                 && !self.jobs.iter().any(|known| known.thread == job.thread)
             {
+                if let Some(name) = current.titles.get(&job.thread) {
+                    self.titles.insert(job.thread.clone(), name.clone());
+                }
                 self.jobs.push(job.clone());
             }
         }
         self.sort();
+    }
+    fn remember_title(&mut self, id: &str, thread: &Value) {
+        if let Some(title) = thread["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            self.titles
+                .insert(id.to_owned(), title.chars().take(120).collect());
+        }
     }
     fn target(&self) -> Option<&str> {
         self.pinned
@@ -215,7 +230,10 @@ async fn scan(
                     plan.live = true;
                     plan.live_turns.insert(job.thread, job.turn);
                 }
-                Ok(Some(job)) if job.eligible(true, Utc::now().timestamp()) => plan.jobs.push(job),
+                Ok(Some(job)) if job.eligible(true, Utc::now().timestamp()) => {
+                    plan.remember_title(id, t);
+                    plan.jobs.push(job);
+                }
                 Ok(None) if watched.contains_key(id) => plan.unread.push(id.to_owned()),
                 Ok(_) => {}
                 Err(()) => plan.unread.push(id.to_owned()),
@@ -276,6 +294,7 @@ pub(super) async fn discover(o: &Options) -> Result<Plan, &'static str> {
         }
         plan.pinned = Some(o.resume.clone());
         if job.eligible(false, Utc::now().timestamp()) {
+            plan.remember_title(&o.resume, t);
             plan.jobs.push(job);
         }
     }
@@ -619,8 +638,11 @@ fn begin(s: &Scheduler, id: &str, plan: &Plan, proceed: bool) -> bool {
     let Some(timer) = map.get_mut(id) else {
         return false;
     };
+    timer.record_selection();
     timer.recovery.clear();
+    timer.recovery_titles.clear();
     if proceed {
+        timer.recovery_titles.clone_from(&plan.titles);
         timer.recovery.extend(
             plan.jobs
                 .iter()
@@ -894,6 +916,23 @@ mod tests {
             }),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn queue_titles_are_ephemeral_and_never_use_message_previews() {
+        let mut plan = Plan::default();
+        plan.remember_title("first", &json!({"preview":"secret prompt"}));
+        plan.remember_title("second", &json!({"name":"   ", "preview":"secret prompt"}));
+        plan.remember_title("third", &json!({"name":"  Batch title  "}));
+        assert_eq!(plan.titles.len(), 1);
+        assert_eq!(plan.titles["third"], "Batch title");
+        let timer = Timer {
+            recovery_titles: plan.titles,
+            ..Default::default()
+        };
+        assert!(!serde_json::to_string(&timer)
+            .unwrap()
+            .contains("Batch title"));
     }
 
     #[test]
