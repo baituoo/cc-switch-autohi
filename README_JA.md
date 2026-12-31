@@ -1,12 +1,12 @@
 # CC Switch AutoHi
 
-[English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | 日本語 | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
+[English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | 日本語 | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [Changelog](CHANGELOG.md)
 
-**4.0.65 · AutoHi.1 · Windows x64** · [AutoHi のソースコード（autohi ブランチ）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.66 · AutoHi.1 · Windows x64** · [AutoHi のソースコード（autohi ブランチ）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-[CC Switch v4.0.65](https://github.com/farion1231/cc-switch/blob/v4.0.65/README_JA.md) をベースに、baituoo が独自に保守する非公式フォークです。CC Switch の開発チームおよび OpenAI の公認は受けていません。
+[CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_JA.md) をベースに、baituoo が独自に保守する非公式フォークです。CC Switch の開発チームおよび OpenAI の公認は受けていません。
 
-**更新前の注意**　共有データをバックアップしてください。4.0.65 と 4.0.64 のデータベースはどちらもバージョン 32 です。8.3.0 から更新する場合は 31 から 32 に移行します。8.3.0 に戻すには更新前のバックアップが必要です。デスクトップでの再開には Codex とセッションを有効にしてください。
+**更新前の注意**　共有データをバックアップしてください。4.0.66 と 4.0.65 のデータベースはどちらもバージョン 32 です。8.3.0 から更新する場合は 31 から 32 に移行します。8.3.0 に戻すには更新前のバックアップが必要です。デスクトップでの再開には Codex とセッションを有効にしてください。
 
 ## 機能
 

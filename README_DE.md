@@ -1,12 +1,12 @@
 # CC Switch AutoHi
 
-[English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | Deutsch | [Changelog](CHANGELOG.md)
+[English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | Deutsch | [Português-BR](README_BR.md) | [Changelog](CHANGELOG.md)
 
-**4.0.65 · AutoHi.1 · Windows x64** · [AutoHi-Quellcode im Branch autohi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.66 · AutoHi.1 · Windows x64** · [AutoHi-Quellcode im Branch autohi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-AutoHi ist ein inoffizieller Fork von [CC Switch v4.0.65](https://github.com/farion1231/cc-switch/blob/v4.0.65/README_DE.md). baituoo pflegt ihn unabhängig vom ursprünglichen Projekt. Weder das CC-Switch-Team noch OpenAI haben diesen Fork offiziell anerkannt.
+AutoHi ist ein inoffizieller Fork von [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_DE.md). baituoo pflegt ihn unabhängig vom ursprünglichen Projekt. Weder das CC-Switch-Team noch OpenAI haben diesen Fork offiziell anerkannt.
 
-**Vor dem Update**  Sichern Sie den gemeinsamen Datenordner. Wie 4.0.64 verwendet 4.0.65 die Datenbankversion 32. Das Update von 8.3.0 hebt die Version von 31 auf 32 an. Für eine Rückkehr zu 8.3.0 brauchen Sie die alte Sicherung. Lassen Sie Codex und Sitzungen für die Wiederaufnahme aktiviert.
+**Vor dem Update**  Sichern Sie den gemeinsamen Datenordner. Wie 4.0.65 verwendet 4.0.66 die Datenbankversion 32. Das Update von 8.3.0 hebt die Version von 31 auf 32 an. Für eine Rückkehr zu 8.3.0 brauchen Sie die alte Sicherung. Lassen Sie Codex und Sitzungen für die Wiederaufnahme aktiviert.
 
 ## Funktionen
 

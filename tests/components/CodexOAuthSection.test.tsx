@@ -26,15 +26,26 @@ vi.mock("@/components/providers/forms/hooks/useCodexOauth", () => ({
 }));
 
 vi.mock("@/components/CodexOauthAccountQuota", () => ({
-  default: ({ accountId }: { accountId: string }) => {
-    mocks.renderAccountQuota(accountId);
-    return <div data-testid="account-quota">{accountId}</div>;
+  default: (props: {
+    accountId: string;
+    login: string;
+    accounts: { id: string; login: string }[];
+  }) => {
+    mocks.renderAccountQuota(props);
+    return <div data-testid="account-quota">{props.accountId}</div>;
   },
 }));
 
 vi.mock("@/components/CodexAutomationStatus", () => ({
-  CodexAutomationStatus: ({ accounts }: { accounts: { id: string }[] }) => (
-    <div data-testid="automation-status">
+  CodexAutomationStatus: ({
+    accounts,
+  }: {
+    accounts: { id: string; login: string }[];
+  }) => (
+    <div
+      data-testid="automation-status"
+      title={accounts.map((a) => a.login).join(",")}
+    >
       {accounts.map((a) => a.id).join(",")}
     </div>
   ),
@@ -150,6 +161,43 @@ describe("CodexOAuthSection", () => {
     }
   });
 
+  it("shows the workspace name after an email shared by several accounts", async () => {
+    const auth = mocks.useCodexOauth();
+    mocks.useCodexOauth.mockReturnValue({
+      ...auth,
+      accounts: [
+        { ...auth.accounts[0], workspace_name: "Acme" },
+        { ...auth.accounts[1], login: "user@example.com" },
+      ],
+    });
+
+    const { unmount } = render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CodexOAuthSection />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("user@example.com · Acme")).toBeInTheDocument();
+    expect(screen.getByText("user@example.com")).toBeInTheDocument();
+    unmount();
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CodexOAuthSection
+          mode="select"
+          selectedAccountId="account-1"
+          onAccountSelect={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("combobox"));
+    expect(
+      screen.getByRole("option", { name: "user@example.com · Acme" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "user@example.com" }),
+    ).toBeInTheDocument();
+  });
+
   it("does not render account quota by default", () => {
     render(<CodexOAuthSection />);
 
@@ -165,14 +213,60 @@ describe("CodexOAuthSection", () => {
       </QueryClientProvider>,
     );
 
-    expect(mocks.renderAccountQuota).toHaveBeenCalledWith("account-1");
-    expect(mocks.renderAccountQuota).toHaveBeenCalledWith("account-2");
+    expect(mocks.renderAccountQuota).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "account-1" }),
+    );
+    expect(mocks.renderAccountQuota).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "account-2" }),
+    );
     expect(screen.getByTestId("automation-status")).toHaveTextContent(
       "account-1,account-2",
     );
     expect(
       screen.getAllByTestId("account-quota").map((quota) => quota.textContent),
     ).toEqual(["account-1", "account-2"]);
+  });
+
+  it("keeps workspace names in the switch preview and batch settings without changing IDs", () => {
+    const auth = mocks.useCodexOauth();
+    const login = "shared@example.com";
+    mocks.useCodexOauth.mockReturnValue({
+      ...auth,
+      accounts: [
+        { ...auth.accounts[0], login, workspace_name: "Acme" },
+        { ...auth.accounts[1], login, workspace_name: "Team B" },
+        {
+          ...auth.accounts[1],
+          id: "expired",
+          login,
+          workspace_name: "Old",
+          reauth_required: true,
+        },
+      ],
+    });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CodexOAuthSection showAccountQuota />
+      </QueryClientProvider>,
+    );
+
+    const eligible = [
+      { id: "account-1", login: "shared@example.com · Acme" },
+      { id: "account-2", login: "shared@example.com · Team B" },
+    ];
+    for (const account of eligible) {
+      expect(mocks.renderAccountQuota).toHaveBeenCalledWith({
+        accountId: account.id,
+        login: account.login,
+        accounts: eligible,
+      });
+    }
+    expect(screen.getByTestId("automation-status")).toHaveAttribute(
+      "title",
+      "shared@example.com · Acme,shared@example.com · Team B,shared@example.com · Old",
+    );
+    expect(screen.getAllByTestId("account-quota")).toHaveLength(2);
   });
 
   it("shows how many providers use each account", () => {

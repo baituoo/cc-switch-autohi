@@ -1,12 +1,12 @@
 # CC Switch AutoHi
 
-[English](README.md) | [简体中文](README_ZH.md) | 繁體中文 | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [更新日誌](CHANGELOG.md)
+[English](README.md) | [简体中文](README_ZH.md) | 繁體中文 | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [更新日誌](CHANGELOG.md)
 
-**4.0.65 · AutoHi.1 · Windows x64** · [AutoHi 原始碼（autohi 分支）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.66 · AutoHi.1 · Windows x64** · [AutoHi 原始碼（autohi 分支）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-這是以 [CC Switch v4.0.65](https://github.com/farion1231/cc-switch/blob/v4.0.65/README_ZH-TW.md) 為基礎、由 baituoo 獨立維護的非官方分支。CC Switch 原團隊與 OpenAI 均未為此分支背書。
+這是以 [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_ZH-TW.md) 為基礎、由 baituoo 獨立維護的非官方分支。CC Switch 原團隊與 OpenAI 均未為此分支背書。
 
-**升級提醒**　升級前請備份共用資料目錄。4.0.65 與 4.0.64 都使用資料庫版本 32。從 8.3.0 升級時，資料庫會從版本 31 升至 32。回到 8.3.0 需要升級前的備份。需要重啟續發時，請保留 Codex 和工作階段功能。
+**升級提醒**　升級前請備份共用資料目錄。4.0.66 與 4.0.65 都使用資料庫版本 32。從 8.3.0 升級時，資料庫會從版本 31 升至 32。回到 8.3.0 需要升級前的備份。需要重啟續發時，請保留 Codex 和工作階段功能。
 
 ## 功能
 

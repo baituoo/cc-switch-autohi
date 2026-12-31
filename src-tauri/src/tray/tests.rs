@@ -182,7 +182,7 @@ fn tray_lists_every_app_in_sidebar_order() {
             "Oh My Pi",
             "Copilot CLI",
             "WorkBuddy",
-            "CodeBuddy CLI",
+            "WorkBuddy Code",
             "ZCode",
             "Qoder CLI",
             "Step Code",
@@ -2687,6 +2687,13 @@ fn tooltip_names_the_first_problem_and_is_plain_otherwise() {
         tray_tooltip(&zh(), &problems),
         "CC Switch AutoHi · 需要处理：路由服务没在运行（端口 15721）"
     );
+    for lang in crate::settings::LANGUAGES {
+        let tooltip = tray_tooltip(&TrayTexts::from_language(lang), &problems);
+        assert!(
+            tooltip.starts_with(DEFAULT_TRAY_TOOLTIP),
+            "{lang}: {tooltip}"
+        );
+    }
     let long = [TrayProblem::SwitchFailed {
         app: AppType::Codex,
         reason: "x".repeat(500),
@@ -2934,7 +2941,7 @@ fn a_desktop_that_did_not_follow_the_switch_gets_its_own_row() {
         app: AppType::GrokBuild,
         reason: "own keys".to_string(),
     };
-    for lang in ["zh", "zh-TW", "en", "de", "ja", "ko", "tr", "ru"] {
+    for lang in ["zh", "zh-TW", "en", "de", "ja", "ko", "tr", "ru", "pt-BR"] {
         let text = problem_text(&TrayTexts::from_language(lang), &problem);
         assert!(
             text.contains("Grok Build") && text.contains("own keys"),

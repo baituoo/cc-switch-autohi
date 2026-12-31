@@ -1,12 +1,12 @@
 # CC Switch AutoHi
 
-[English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | Türkçe | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Changelog](CHANGELOG.md)
+[English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | Türkçe | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [Changelog](CHANGELOG.md)
 
-**4.0.65 · AutoHi.1 · Windows x64** · [AutoHi kaynak kodu (autohi dalı)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.66 · AutoHi.1 · Windows x64** · [AutoHi kaynak kodu (autohi dalı)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-AutoHi, [CC Switch v4.0.65](https://github.com/farion1231/cc-switch/blob/v4.0.65/README_TR.md) temel alınarak oluşturulmuş, bakımı baituoo tarafından bağımsız olarak yürütülen gayriresmî bir çatallamadır. CC Switch ekibi veya OpenAI tarafından onaylanmamıştır.
+AutoHi, [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_TR.md) temel alınarak oluşturulmuş, bakımı baituoo tarafından bağımsız olarak yürütülen gayriresmî bir çatallamadır. CC Switch ekibi veya OpenAI tarafından onaylanmamıştır.
 
-**Yükseltmeden önce**  Ortak veri klasörünü yedekleyin. 4.0.65 ve 4.0.64 aynı veritabanı sürümünü (32) kullanır. 8.3.0 sürümünden yükseltirken veritabanı 31’den 32’ye yükseltilir. 8.3.0 sürümüne dönmek için eski yedek gerekir. Görevleri sürdürmek için Codex ve Oturumlar açık kalmalıdır.
+**Yükseltmeden önce**  Ortak veri klasörünü yedekleyin. 4.0.66 ve 4.0.65 aynı veritabanı sürümünü (32) kullanır. 8.3.0 sürümünden yükseltirken veritabanı 31’den 32’ye yükseltilir. 8.3.0 sürümüne dönmek için eski yedek gerekir. Görevleri sürdürmek için Codex ve Oturumlar açık kalmalıdır.
 
 ## Özellikler
 

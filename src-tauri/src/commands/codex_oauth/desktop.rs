@@ -220,34 +220,66 @@ pub(super) enum Launch {
     Resident,
 }
 
+// Keep paths and command lines local. Only process identities from this
+// session and the registered stable package are candidates for recovery.
+#[cfg(windows)]
 const APP_LOOKUP: &str = r#"
 $ErrorActionPreference='Stop'
-$root=(Get-AppxPackage OpenAI.Codex).InstallLocation
-if(!$root){exit 2}
+$app=Get-AppxPackage OpenAI.Codex
+$root=$app.InstallLocation
+if(!$root -or !$app.PackageFamilyName){exit 2}
 $paths=@("$root\app\ChatGPT.exe","$root\app\Codex.exe")
 $session=(Get-Process -Id $PID).SessionId
-function Get-CodexDesktopMain {
-  $procs=@(Get-CimInstance Win32_Process -Filter "Name='ChatGPT.exe' OR Name='Codex.exe'" |
-    Where-Object {$_.SessionId -eq $session -and $_.ExecutablePath -in $paths -and $_.CommandLine -and $_.CommandLine -notmatch '(?:^|\s)--type[= ]'})
-  if($procs.Count -gt 1){exit 3}
-  if($procs.Count -eq 1){
-    $p=Get-Process -Id $procs[0].ProcessId -ErrorAction SilentlyContinue
-    if($p -and $p.Path -in $paths -and $p.SessionId -eq $session){return $p}
-  }
-}
+$all=@([Diagnostics.Process]::GetProcessesByName('ChatGPT')) + @([Diagnostics.Process]::GetProcessesByName('Codex'))
+$instances=@($all |
+  Where-Object {$_.SessionId -eq $session -and $_.Path -in $paths} |
+  ForEach-Object { ,@($_.Id,$_.StartTime.ToFileTimeUtc(),($_.MainWindowHandle -ne 0)) })
+@{family=$app.PackageFamilyName;instances=$instances} | ConvertTo-Json -Depth 4 -Compress
 "#;
-fn parse_instance(line: &str) -> Result<(u32, u64), ()> {
-    let (pid, time) = line.split_once(':').ok_or(())?;
-    Ok((pid.parse().map_err(|_| ())?, time.parse().map_err(|_| ())?))
+
+type Instance = (u32, u64);
+
+#[cfg(any(windows, test))]
+fn select_instance(
+    candidates: &[(u32, u64, bool)],
+    is_main: impl Fn(u32, u64) -> Result<bool, ()>,
+) -> Result<Option<(Instance, bool)>, ()> {
+    let mut selected = None;
+    for &(pid, created, visible) in candidates {
+        if !is_main(pid, created)? {
+            continue;
+        }
+        if selected.is_some() {
+            return Err(());
+        }
+        selected = Some(((pid, created), visible));
+    }
+    Ok(selected)
 }
-async fn desktop_command(script: &str) -> Result<String, ()> {
-    tokio::time::timeout(
-        Duration::from_secs(35),
-        windows(&format!("{APP_LOOKUP}\n{script}")),
-    )
+
+#[cfg(windows)]
+async fn desktop_instance() -> Result<Option<(Instance, bool)>, ()> {
+    #[derive(serde::Deserialize)]
+    struct Snapshot {
+        family: String,
+        instances: Vec<(u32, u64, bool)>,
+    }
+    let snapshot = windows(APP_LOOKUP).await?;
+    let data: Snapshot = serde_json::from_str(&snapshot).map_err(|_| ())?;
+    tokio::task::spawn_blocking(move || {
+        select_instance(&data.instances, |pid, created| {
+            crate::services::desktop_app::is_codex_recovery_main(pid, created, &data.family)
+        })
+    })
     .await
     .map_err(|_| ())?
 }
+
+#[cfg(not(windows))]
+async fn desktop_instance() -> Result<Option<(Instance, bool)>, ()> {
+    Err(())
+}
+
 fn open_command(id: Option<&str>) -> Result<String, ()> {
     let open = match id {
         Some(id) => {
@@ -270,7 +302,7 @@ Start-Process explorer.exe -ArgumentList ("shell:AppsFolder\"+$family+"!App")
 // process could still load the thread using its previous sign-in.
 #[must_use]
 pub(super) struct PendingLaunch {
-    before: String,
+    before: Option<Instance>,
     open: String,
 }
 
@@ -279,81 +311,99 @@ pub(super) async fn prepare_restart(
     allow_exit: bool,
 ) -> Result<PendingLaunch, ()> {
     let open = open_command(id)?;
-    let before=desktop_command(r#"
-$p=Get-CodexDesktopMain
-if(!$p){'absent'}else{
-  $visible=@(Get-Process -Name ChatGPT,Codex -ErrorAction SilentlyContinue | Where-Object {$_.SessionId -eq $session -and $_.Path -in $paths -and $_.MainWindowHandle -ne 0})
-  if($visible.Count -gt 1){exit 3}
-  '{0}:{1}' -f $p.Id,$p.StartTime.ToFileTimeUtc()
-}"#).await?;
-    if allow_exit && before != "absent" {
+    let before = tokio::time::timeout(Duration::from_secs(35), desktop_instance())
+        .await
+        .map_err(|_| ())??
+        .map(|(id, _)| id);
+    if let Some((pid, created)) = before.filter(|_| allow_exit) {
         #[cfg(windows)]
         {
-            let (pid, created) = parse_instance(&before)?;
             let result =
                 tokio::task::spawn_blocking(move || restart_manager::request_exit(pid, created))
                     .await
                     .map_err(|_| ())?;
             log::info!("Codex recovery: normal exit request pid={pid} result={result:?}");
         }
-        // Only the Windows restart manager can request a verified normal exit.
         #[cfg(not(windows))]
-        return Err(());
+        {
+            let _ = (pid, created);
+            return Err(());
+        }
     }
     Ok(PendingLaunch { before, open })
 }
 
 impl PendingLaunch {
     pub(super) async fn wait_for_exit(&self) -> Result<(), ()> {
-        let state = desktop_command(
-            r#"
-for($i=0;$i -lt 20;$i++){
-  if(!(Get-CodexDesktopMain)){'absent'; exit 0}
-  Start-Sleep -Milliseconds 400
-}
-exit 4
-"#,
-        )
-        .await?;
-        (state == "absent").then_some(()).ok_or(())
+        tokio::time::timeout(Duration::from_secs(12), async {
+            loop {
+                // A process can vanish mid-scan. Only an unambiguous empty
+                // snapshot is evidence that it is safe to queue a message.
+                if let Ok(None) = desktop_instance().await {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(400)).await;
+            }
+        })
+        .await
+        .map_err(|_| ())
     }
 
     pub(super) async fn open(self) -> Result<Launch, ()> {
-        launch(&self.before, &self.open).await
+        launch(self.before, &self.open).await
     }
 }
 
 pub(super) async fn open_thread(id: Option<&str>) -> Result<Launch, ()> {
-    launch("", &open_command(id)?).await
+    launch(None, &open_command(id)?).await
 }
 
-async fn launch(before: &str, open: &str) -> Result<Launch, ()> {
-    let script = r#"
-OPEN_CODEX
-for($i=0;$i -lt 36;$i++){
-  Start-Sleep -Milliseconds 500
-  $p=Get-CodexDesktopMain
-  if($p -and $p.MainWindowHandle -ne 0){
-    '{0}:{1}' -f $p.Id,$p.StartTime.ToFileTimeUtc()
-    exit 0
-  }
-}
-exit 4
-"#;
-    let after = desktop_command(&script.replace("OPEN_CODEX", open)).await?;
-    let (pid, _) = parse_instance(&after)?;
-    let outcome = if before == after {
+async fn launch(before: Option<Instance>, open: &str) -> Result<Launch, ()> {
+    let after = tokio::time::timeout(Duration::from_secs(35), async {
+        windows(&format!("$ErrorActionPreference='Stop'\n{open}")).await?;
+        loop {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if let Ok(Some((id, true))) = desktop_instance().await {
+                break Ok::<_, ()>(id);
+            }
+        }
+    })
+    .await
+    .map_err(|_| ())??;
+    let outcome = if before == Some(after) {
         Launch::Resident
     } else {
         Launch::NewProcess
     };
-    log::info!("Codex recovery: visible pid={pid} launch={outcome:?}");
+    log::info!("Codex recovery: visible pid={} launch={outcome:?}", after.0);
     Ok(outcome)
 }
 
 #[cfg(test)]
 mod launch_tests {
     use super::*;
+
+    #[test]
+    fn recovery_never_chooses_an_independent_window_or_an_ambiguous_main() {
+        let apps = [(1, 10, true), (2, 20, false), (3, 30, true)];
+        let default = |pid, time| Ok(pid == 2 && time == 20);
+        assert_eq!(select_instance(&apps, default), Ok(Some(((2, 20), false))));
+        assert_eq!(select_instance(&apps[..1], default), Ok(None));
+        assert_eq!(select_instance(&[], default), Ok(None));
+        assert!(select_instance(&apps, |_, _| Ok(true)).is_err());
+        let unreadable = |pid, _| if pid == 3 { Err(()) } else { Ok(pid == 2) };
+        assert!(select_instance(&apps, unreadable).is_err());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "requires an open default Codex desktop window, read-only"]
+    async fn detect_running_codex_without_restarting_it() {
+        let (instance, visible) = desktop_instance().await.unwrap().unwrap();
+        assert!(visible);
+        let pending = prepare_restart(None, false).await.unwrap();
+        assert_eq!(pending.before, Some(instance));
+    }
 
     #[test]
     fn invalid_target_cannot_trigger_shutdown() {
