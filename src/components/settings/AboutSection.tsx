@@ -23,6 +23,8 @@ import { IN_APP_UPDATES, RELEASES_URL, REPOSITORY_URL } from "@/lib/updater";
 import autoHiRelease from "../../../autohi-release.json";
 import { Badge } from "@/components/ui/badge";
 import { WhatsNewDialog } from "@/components/WhatsNewDialog";
+import { AnnualReportEntryButton } from "@/components/usage/annual-report/AnnualReportEntryButton";
+import { AnnualReportModal } from "@/components/usage/annual-report/AnnualReportModal";
 import { startOnboardingTour } from "@/lib/onboardingTour";
 import { WHATS_NEW_ENTRIES, entriesUpTo } from "@/lib/whatsNew";
 import ccswitchLogo from "@/assets/icons/logo.svg";
@@ -33,6 +35,7 @@ import { SettingsRow } from "./SettingsLayout";
 interface AboutSectionProps {
   isPortable: boolean;
   autoUpdateEnabled?: boolean;
+  usageEnabled?: boolean;
   onAutoSave?: (updates: { autoUpdateEnabled: boolean }) => Promise<boolean>;
 }
 
@@ -57,6 +60,7 @@ function readStarPromptDismissed(): boolean {
 export function AboutSection({
   isPortable,
   autoUpdateEnabled = false,
+  usageEnabled = true,
   onAutoSave,
 }: AboutSectionProps) {
   const { t } = useTranslation();
@@ -68,6 +72,13 @@ export function AboutSection({
   );
   const [isDownloading, setIsDownloading] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [annualReportOpen, setAnnualReportOpen] = useState(false);
+
+  useEffect(() => {
+    if (!usageEnabled && annualReportOpen) {
+      setAnnualReportOpen(false);
+    }
+  }, [annualReportOpen, usageEnabled]);
   const [starPromptDismissed, setStarPromptDismissed] = useState(
     readStarPromptDismissed,
   );
@@ -389,6 +400,9 @@ export function AboutSection({
           <GraduationCap className="h-3.5 w-3.5" />
           {t("tutorial.open")}
         </Button>
+        {usageEnabled && (
+          <AnnualReportEntryButton onClick={() => setAnnualReportOpen(true)} />
+        )}
       </div>
 
       {/* 保留上游项目的 Star 入口。 */}
@@ -436,6 +450,12 @@ export function AboutSection({
         onClose={() => setWhatsNewOpen(false)}
         entries={recentEntries}
       />
+      {usageEnabled && annualReportOpen && (
+        <AnnualReportModal
+          open={annualReportOpen}
+          onOpenChange={setAnnualReportOpen}
+        />
+      )}
     </div>
   );
 }
