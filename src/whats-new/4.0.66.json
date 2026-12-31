@@ -2,6 +2,13 @@
   "version": "4.0.66",
   "items": [
     {
+      "type": "fix",
+      "zh": "AutoHi.2 修复了切号重启后偶尔漏发「继续」的问题",
+      "zh-TW": "AutoHi.2 修正了切換帳號重啟後偶爾漏發「繼續」的問題",
+      "en": "AutoHi.2 recovers quota-interrupted sessions missed during the first scan",
+      "ja": "AutoHi.2 でアカウント切り替え後に再開指示が送られない問題を修正"
+    },
+    {
       "type": "improve",
       "zh": "已添加的 Kimi For Coding 请改用 k3.2-flash",
       "zh-TW": "已新增的 Kimi For Coding 請改用 k3.2-flash",
@@ -10,10 +17,10 @@
     },
     {
       "type": "improve",
-      "zh": "AutoHi.1 切号和批量设置会显示同邮箱的工作区名称",
-      "zh-TW": "AutoHi.1 切換帳號與批次設定會顯示同信箱的工作區名稱",
-      "en": "AutoHi.1 shows workspace names for shared emails in the switch preview and batch settings",
-      "ja": "AutoHi.1 では切り替え候補と一括設定で同一メールのワークスペース名を表示"
+      "zh": "切号和批量设置会显示同邮箱的工作区名称",
+      "zh-TW": "切換帳號與批次設定會顯示同信箱的工作區名稱",
+      "en": "AutoHi shows workspace names for shared emails in the switch preview and batch settings",
+      "ja": "切り替え候補と一括設定で同一メールのワークスペース名を表示"
     },
     {
       "type": "fix",

@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 
 mod activity;
+mod history;
 
 const RECENT: i64 = 600;
 const IDLE_LIMIT: Duration = Duration::from_secs(600);
@@ -79,13 +80,15 @@ impl Job {
     fn busy(&self) -> bool {
         self.status == "inProgress" || (self.status == "interrupted" && self.ended.is_none())
     }
+    fn quota_in(&self, since: i64, now: i64) -> bool {
+        self.status == "failed"
+            && self.quota
+            && self.ended.is_some_and(|ts| (since..=now).contains(&ts))
+    }
+
     fn eligible(&self, auto: bool, now: i64) -> bool {
         if auto {
-            self.status == "failed"
-                && self.quota
-                && self
-                    .ended
-                    .is_some_and(|ts| (now - RECENT..=now).contains(&ts))
+            self.quota_in(now - RECENT, now)
         } else {
             matches!(self.status.as_str(), "failed" | "interrupted") && !self.busy()
         }
@@ -96,13 +99,18 @@ impl Job {
 pub(super) struct Plan {
     // Keep the discovery window fixed while waiting, even for long sleeps.
     since: i64,
+    // Seconds resolution. A previously unseen turn must have ended strictly
+    // before the provider write; a first-scan live turn must match by ID.
+    switch_at: Option<i64>,
     jobs: Vec<Job>,
     unread: Vec<String>,
     // Desktop titles only. Never fall back to the message preview or save to disk.
     titles: BTreeMap<String, String>,
     incomplete: bool,
+    // A second simultaneous failure may still be missing even when one is visible.
+    index_pending: bool,
     live: bool,
-    // Only turns already running before the switch may join this batch later.
+    // Only these exact turns may join with a post-switch end time.
     live_turns: BTreeMap<String, String>,
     // A pinned conversation may already be complete. Still open it, but
     // do not enqueue anything. Automatic mode never invents a target.
@@ -115,18 +123,41 @@ impl Plan {
             ..Self::default()
         }
     }
+    pub(super) fn seal_before_switch(&mut self) {
+        self.switch_at = Some(Utc::now().timestamp());
+    }
+
     fn collect_late_failures(&mut self, current: &Plan) {
         if self.pinned.is_some() {
             return;
         }
         for job in &current.jobs {
-            if self.live_turns.get(&job.thread) == Some(&job.turn)
-                && !self.jobs.iter().any(|known| known.thread == job.thread)
-            {
+            if self.jobs.iter().any(|known| known.thread == job.thread) {
+                continue;
+            }
+            if !job.quota_in(self.since, i64::MAX) {
+                continue;
+            }
+            let original = self.live_turns.get(&job.thread);
+            let pre_switch = self
+                .switch_at
+                .is_some_and(|end| job.ended.is_some_and(|at| (self.since..end).contains(&at)));
+            if original.map_or(pre_switch, |turn| turn == &job.turn) {
+                trace_thread(
+                    &job.thread,
+                    "recheck",
+                    if original.is_some() {
+                        "original_live_turn"
+                    } else {
+                        "missed_before_switch"
+                    },
+                );
                 if let Some(name) = current.titles.get(&job.thread) {
                     self.titles.insert(job.thread.clone(), name.clone());
                 }
                 self.jobs.push(job.clone());
+            } else {
+                trace_thread(&job.thread, "recheck", "new_or_changed_turn");
             }
         }
         self.sort();
@@ -153,6 +184,10 @@ impl Plan {
     fn incomplete(&self) -> bool {
         self.incomplete || !self.unread.is_empty()
     }
+    fn needs_index_retry(&self, current: &Plan) -> bool {
+        self.pinned.is_none()
+            && (self.jobs.is_empty() || self.index_pending || current.index_pending)
+    }
 }
 
 fn desktop_thread(t: &Value) -> bool {
@@ -161,14 +196,30 @@ fn desktop_thread(t: &Value) -> bool {
         && t["modelProvider"] == "openai"
         && t["ephemeral"] == false
         && t["parentThreadId"].is_null()
+        && (t["threadSource"].is_null() || t["threadSource"] == "user")
+        && t["agentPath"].is_null()
         && t["id"]
             .as_str()
             .is_some_and(|s| uuid::Uuid::parse_str(s).is_ok())
 }
 
-async fn latest(client: &mut Client, id: &str) -> Result<Option<Job>, ()> {
+// Keep discovery and validation independent of the queue's write interface.
+trait Reader: Send {
+    fn request(
+        &mut self,
+        method: &'static str,
+        params: Value,
+    ) -> impl std::future::Future<Output = Result<Value, ()>> + Send;
+}
+impl Reader for Client {
+    async fn request(&mut self, method: &'static str, params: Value) -> Result<Value, ()> {
+        self.call(method, params).await
+    }
+}
+
+async fn latest(client: &mut impl Reader, id: &str) -> Result<Option<Job>, ()> {
     let page = client
-        .call(
+        .request(
             "thread/turns/list",
             json!({
                 "threadId":id,"limit":1,"sortDirection":"desc","itemsView":"notLoaded"
@@ -182,18 +233,82 @@ async fn latest(client: &mut Client, id: &str) -> Result<Option<Job>, ()> {
         .transpose()
 }
 
+// Do not log paths, account data, prompt text or full session identifiers.
+fn trace_thread(id: &str, source: &'static str, reason: &'static str) {
+    if let Ok(uuid) = uuid::Uuid::parse_str(id) {
+        let short = uuid.as_u128() & 0xff_ffff;
+        log::info!("Codex recovery: thread={short:06x} source={source} reason={reason}");
+    }
+}
+
+impl Plan {
+    fn record(&mut self, job: Job, source: &'static str, now: i64) {
+        if job.busy() {
+            trace_thread(&job.thread, source, "active");
+            self.live = true;
+            self.live_turns.insert(job.thread, job.turn);
+        } else if job.quota_in(self.since, now) {
+            trace_thread(&job.thread, source, "quota_candidate");
+            self.jobs.push(job);
+        } else {
+            let reason = match job.status.as_str() {
+                "failed" if !job.quota => "other_error",
+                "failed" if job.ended.is_none() => "missing_end",
+                "failed" => "outside_window",
+                "completed" => "completed",
+                _ => "not_quota_failure",
+            };
+            trace_thread(&job.thread, source, reason);
+        }
+    }
+
+    fn reconcile(&mut self, id: &str, rpc: Option<Job>, hint: Option<Job>, now: i64) {
+        self.index_pending |= rpc.is_none();
+        match (rpc, hint) {
+            (None, None) => trace_thread(id, "rpc", "no_turn"),
+            (None, Some(local)) => {
+                trace_thread(id, "rpc", "no_turn");
+                self.record(local, "sqlite", now);
+            }
+            (Some(remote), Some(local)) if !remote.busy() && local.busy() => {
+                self.record(local, "sqlite", now);
+            }
+            // A stale RPC page may still end at the preceding completed turn.
+            // A different, newer RPC turn always wins over an old index row.
+            (Some(remote), Some(local)) if !remote.busy() && remote.ended < local.ended => {
+                self.index_pending = true;
+                trace_thread(id, "rpc", "older_turn");
+                self.record(local, "sqlite", now);
+            }
+            (Some(remote), _) => self.record(remote, "rpc", now),
+        }
+    }
+}
+
 async fn scan(
     client: &mut Client,
     plan: &mut Plan,
     watched: &BTreeMap<String, String>,
 ) -> Result<(), ()> {
+    let hints = history::recent(plan.since).await;
+    scan_with(client, plan, watched, hints).await
+}
+
+async fn scan_with(
+    client: &mut impl Reader,
+    plan: &mut Plan,
+    watched: &BTreeMap<String, String>,
+    mut hints: BTreeMap<String, Job>,
+) -> Result<(), ()> {
     let mut seen = HashSet::new();
     let mut cursor = Value::Null;
+    let mut stale = 0;
+    let mut excluded = 0;
     // Include local desktop history even when the user opened the project
     // under a different login. This scope is explicit in the opt-in UI.
     for _ in 0..10 {
         let page = client
-            .call(
+            .request(
                 "thread/list",
                 json!({
                     "cursor":cursor, "limit":100, "sortKey":"updated_at","sortDirection":"desc",
@@ -203,47 +318,80 @@ async fn scan(
             .await?;
         let mut end = false;
         for t in page["data"].as_array().ok_or(())? {
+            let id = t["id"].as_str().unwrap_or_default();
             if !desktop_thread(t) {
+                hints.remove(id);
+                excluded += 1;
+                if t["updatedAt"].as_i64().is_some_and(|v| v >= plan.since) {
+                    trace_thread(id, "rpc", "not_desktop_main");
+                }
                 continue;
             }
-            let id = t["id"].as_str().ok_or(())?;
             let active = t["status"]["type"] == "active";
             if !active
                 && !watched.contains_key(id)
+                && !hints.contains_key(id)
                 && t["updatedAt"].as_i64().is_some_and(|v| v < plan.since)
             {
                 end = true;
+                stale += 1;
                 continue;
             }
             if !seen.insert(id.to_string()) {
                 continue;
             }
+            let hint = hints.remove(id);
             if active {
+                trace_thread(id, "rpc", "active");
                 plan.live = true;
-                if let Ok(Some(job)) = latest(client, id).await {
-                    plan.live_turns.insert(job.thread, job.turn);
-                }
+                // Keep watching even if the active turn ID is not visible yet.
+                // An unknown ID can never authorize a post-switch follow-up.
+                let turn = latest(client, id)
+                    .await
+                    .ok()
+                    .flatten()
+                    .or_else(|| hint.filter(Job::busy))
+                    .map(|job| job.turn)
+                    .unwrap_or_default();
+                plan.live_turns.insert(id.to_owned(), turn);
                 continue;
             }
             match latest(client, id).await {
-                Ok(Some(job)) if job.busy() => {
-                    plan.live = true;
-                    plan.live_turns.insert(job.thread, job.turn);
+                Ok(None) if watched.contains_key(id) => {
+                    trace_thread(id, "rpc", "watched_turn_missing");
+                    plan.unread.push(id.to_owned());
                 }
-                Ok(Some(job)) if job.eligible(true, Utc::now().timestamp()) => {
-                    plan.remember_title(id, t);
-                    plan.jobs.push(job);
+                Ok(job) => {
+                    plan.reconcile(id, job, hint, Utc::now().timestamp());
+                    if plan.jobs.last().is_some_and(|job| job.thread == id) {
+                        plan.remember_title(id, t);
+                    }
                 }
-                Ok(None) if watched.contains_key(id) => plan.unread.push(id.to_owned()),
-                Ok(_) => {}
-                Err(()) => plan.unread.push(id.to_owned()),
+                Err(()) => {
+                    trace_thread(id, "rpc", "read_failed");
+                    plan.unread.push(id.to_owned());
+                }
             }
         }
         cursor = page["nextCursor"].clone();
         if !cursor.is_string() || (end && watched.keys().all(|id| seen.contains(id))) {
+            // An omitted row can be discovered locally. Dispatch still needs
+            // an exact, fresh desktop RPC match before it may enqueue anything.
+            let omitted = hints.len();
+            for (id, job) in hints {
+                trace_thread(&id, "rpc", "not_listed");
+                plan.index_pending = true;
+                if !watched.contains_key(&id) {
+                    plan.record(job, "sqlite", Utc::now().timestamp());
+                }
+            }
             // A disappeared active thread is not evidence of an idle desktop.
             plan.unread
                 .extend(watched.keys().filter(|id| !seen.contains(*id)).cloned());
+            log::info!(
+                "Codex recovery: scan recent={} stale={stale} excluded={excluded} index_only={omitted} candidates={} unread={}",
+                seen.len(), plan.jobs.len(), plan.unread.len()
+            );
             return Ok(());
         }
     }
@@ -321,7 +469,7 @@ fn claim(map: &mut Timers, id: &str, job: &Job) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn report(s: &Scheduler, id: &str, job: &Job, state: &str) {
+fn report(s: &Scheduler, id: &str, job: &Job, state: &'static str) {
     let mut map = s.0.lock().unwrap();
     if let Some(item) = map
         .get_mut(id)
@@ -329,6 +477,7 @@ fn report(s: &Scheduler, id: &str, job: &Job, state: &str) {
     {
         item.set(state);
         log::info!("Codex recovery: item state={state}");
+        trace_thread(&job.thread, "delivery", state);
         if save(&map).is_err() {
             log::warn!("Codex recovery: could not persist item state");
         }
@@ -340,8 +489,36 @@ fn still_active(s: &Scheduler, id: &str) -> bool {
 }
 
 async fn check_latest(reader: &mut Client, job: &Job, auto: bool) -> Result<(), &'static str> {
+    check_remote(reader, job, auto).await?;
+    if auto {
+        history::verify(job).await?;
+    }
+    Ok(())
+}
+
+async fn check_remote(reader: &mut impl Reader, job: &Job, auto: bool) -> Result<(), &'static str> {
+    // Recheck a still-empty page briefly. Never retry a queue write or a
+    // changed turn, and do not proceed on the strength of SQLite alone.
+    for attempt in 0..=2 {
+        match confirm_remote(reader, job, auto).await {
+            Err("not_indexed") if auto && attempt < 2 => {
+                trace_thread(&job.thread, "rpc", "waiting_for_index");
+                tokio::time::sleep(Duration::from_millis(750)).await;
+            }
+            Err("not_indexed") => return Err("read_failed"),
+            result => return result,
+        }
+    }
+    Err("read_failed")
+}
+
+async fn confirm_remote(
+    reader: &mut impl Reader,
+    job: &Job,
+    auto: bool,
+) -> Result<(), &'static str> {
     let page = reader
-        .call(
+        .request(
             "thread/list",
             json!({
                 "includedThreadIds":[job.thread], "modelProviders":["openai"], "archived":false,
@@ -355,7 +532,7 @@ async fn check_latest(reader: &mut Client, job: &Job, auto: bool) -> Result<(), 
         .ok_or("read_failed")?
         .iter()
         .find(|t| t["id"] == job.thread)
-        .ok_or("changed")?;
+        .ok_or("not_indexed")?;
     if t["modelProvider"] != "openai" || (auto && !desktop_thread(t)) {
         return Err("changed");
     }
@@ -365,6 +542,9 @@ async fn check_latest(reader: &mut Client, job: &Job, auto: bool) -> Result<(), 
     let current = latest(reader, &job.thread)
         .await
         .map_err(|_| "read_failed")?;
+    if current.is_none() {
+        return Err("not_indexed");
+    }
     unchanged(job, current.as_ref())
 }
 
@@ -501,10 +681,7 @@ impl Batch<'_> {
         {
             return Err("queue_busy");
         }
-        let current = latest(client, &job.thread)
-            .await
-            .map_err(|_| "read_failed")?;
-        unchanged(job, current.as_ref())?;
+        check_latest(client, job, self.options.auto_resume).await?;
         self.check_account()?;
         desktop::open_thread(Some(&job.thread))
             .await
@@ -572,10 +749,10 @@ impl Delivery for Batch<'_> {
         if identity["accountId"] != self.expected {
             return Err("unverified");
         }
+        check_latest(&mut client, job, self.options.auto_resume).await?;
         if !client.queued(&job.thread).await?.is_empty() {
             return Err("queue_busy");
         }
-        check_latest(&mut client, job, self.options.auto_resume).await?;
         self.check_account()?;
         {
             let mut map = s.0.lock().unwrap();
@@ -721,6 +898,7 @@ async fn wait_for_idle(
     let until = tokio::time::Instant::now() + IDLE_LIMIT;
     let mut last_error = "desktop_busy";
     let mut waiting = false;
+    let mut retried_index = false;
     loop {
         if !still_active(s, other) {
             return Err("unverified");
@@ -745,6 +923,14 @@ async fn wait_for_idle(
                     }
                 }
                 if !current.live {
+                    if !retried_index && plan.needs_index_retry(&current) {
+                        retried_index = true;
+                        log::info!(
+                            "Codex recovery: empty or lagging index, rechecking before restart"
+                        );
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                        continue;
+                    }
                     if waiting {
                         // Scan once more after the network lookup in case
                         // another desktop turn started in the meantime.
@@ -916,6 +1102,363 @@ mod tests {
             }),
         )
         .unwrap()
+    }
+
+    const FIRST: &str = "11111111-1111-4111-a111-111111111111";
+    const SECOND: &str = "22222222-2222-4222-a222-222222222222";
+
+    // Script only read-side RPCs. Any call to start a turn, load a session for
+    // execution or write a queue entry during discovery must fail this test.
+    #[derive(Default)]
+    struct Script {
+        pages: std::collections::VecDeque<Value>,
+        turns: std::collections::VecDeque<Value>,
+    }
+
+    impl Reader for Script {
+        async fn request(&mut self, method: &'static str, p: Value) -> Result<Value, ()> {
+            let response = match method {
+                "thread/list" => {
+                    assert_eq!(p["archived"], false);
+                    assert_eq!(p["modelProviders"], json!(["openai"]));
+                    self.pages
+                        .pop_front()
+                        .expect("missing scripted thread list")
+                }
+                "thread/turns/list" => {
+                    assert_eq!(p["limit"], 1);
+                    assert_eq!(p["sortDirection"], "desc");
+                    assert_eq!(p["itemsView"], "notLoaded");
+                    self.turns
+                        .pop_front()
+                        .expect("missing scripted latest turn")
+                }
+                _ => panic!("unexpected method {method}"),
+            };
+            if response.is_null() {
+                Err(())
+            } else {
+                Ok(response)
+            }
+        }
+    }
+
+    fn row(id: &str, when: i64) -> Value {
+        json!({"id":id,"source":"vscode","originator":"Codex Desktop","modelProvider":"openai",
+               "ephemeral":false,"threadSource":"user","parentThreadId":null,"updatedAt":when,
+               "name":"Desktop title","status":{"type":"notLoaded"}})
+    }
+
+    fn failure(when: i64) -> Value {
+        json!({"id":"original","status":"failed","completedAt":when,
+            "error":{"codexErrorInfo":"usageLimitExceeded"}})
+    }
+
+    fn scripted(rows: Vec<Value>, turns: Vec<Value>) -> Script {
+        Script {
+            pages: [json!({"data":rows})].into(),
+            turns: turns.into(),
+        }
+    }
+
+    async fn snapshot(mut client: Script, since: i64, hints: Vec<Job>) -> Plan {
+        let mut p = Plan {
+            since,
+            ..Default::default()
+        };
+        let hints = hints.into_iter().map(|j| (j.thread.clone(), j)).collect();
+        scan_with(&mut client, &mut p, &BTreeMap::new(), hints)
+            .await
+            .unwrap();
+        assert!(client.pages.is_empty() && client.turns.is_empty());
+        p
+    }
+
+    #[tokio::test]
+    async fn replay_both_incidents_with_a_missing_stale_empty_or_previous_first_result() {
+        let now = Utc::now().timestamp();
+        for (delay, recheck) in [(3, 11), (32, 38)] {
+            let ended = now - recheck;
+            let since = ended + delay - RECENT;
+            for first in [
+                scripted(vec![], vec![]),
+                scripted(vec![row(FIRST, since - 1)], vec![]),
+                scripted(vec![row(FIRST, ended)], vec![json!({"data":[]})]),
+                scripted(
+                    vec![row(FIRST, ended)],
+                    vec![json!({"data":[
+                        {"id":"previous","status":"completed","completedAt":ended-100}
+                    ]})],
+                ),
+            ] {
+                let mut plan = snapshot(first, since, vec![]).await;
+                assert!(!plan.live && !plan.incomplete() && plan.jobs.is_empty());
+                plan.switch_at = Some(ended + delay + 2);
+                let again = snapshot(
+                    scripted(
+                        vec![row(FIRST, ended)],
+                        vec![json!({"data":[failure(ended)]})],
+                    ),
+                    since,
+                    vec![],
+                )
+                .await;
+                plan.collect_late_failures(&again);
+                plan.collect_late_failures(&again);
+                assert_eq!(plan.jobs, [quota_job(FIRST, ended)]);
+                assert_eq!(plan.target(), Some(FIRST));
+                assert_eq!(plan.titles[FIRST], "Desktop title");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn database_supplements_an_omitted_thread_and_stale_turn_without_duplicates() {
+        let now = Utc::now().timestamp();
+        let job = quota_job(FIRST, now - 10);
+        for client in [
+            scripted(vec![], vec![]),
+            scripted(vec![row(FIRST, now - 740)], vec![json!({"data":[]})]),
+            scripted(
+                vec![row(FIRST, now)],
+                vec![json!({"data":[{"id":"old","status":"completed","completedAt":now-80}]})],
+            ),
+            scripted(
+                vec![row(FIRST, now), row(FIRST, now)],
+                vec![json!({"data":[failure(now-10)]})],
+            ),
+        ] {
+            let plan = snapshot(client, now - 600, vec![job.clone()]).await;
+            assert_eq!(plan.jobs.as_slice(), std::slice::from_ref(&job));
+            assert!(!plan.incomplete());
+        }
+        let mut child = row(FIRST, now);
+        child["parentThreadId"] = json!("parent");
+        let excluded = snapshot(scripted(vec![child], vec![]), now - 600, vec![job]).await;
+        assert!(excluded.jobs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn newer_manual_turn_and_busy_state_take_priority_over_a_stale_failure() {
+        let now = Utc::now().timestamp();
+        for (status, finished, busy) in [
+            ("inProgress", None, true),
+            ("interrupted", None, true),
+            ("completed", Some(now), false),
+        ] {
+            let rpc = scripted(
+                vec![row(FIRST, now)],
+                vec![json!({"data":[
+                    {"id":"manual","status":status,"completedAt":finished}
+                ]})],
+            );
+            let plan = snapshot(rpc, now - 600, vec![quota_job(FIRST, now - 1)]).await;
+            assert!(plan.jobs.is_empty());
+            assert_eq!(plan.live, busy);
+        }
+        let busy = Job {
+            status: "inProgress".into(),
+            ended: None,
+            ..quota_job(FIRST, now)
+        };
+        let rpc = scripted(
+            vec![row(FIRST, now)],
+            vec![json!({"data":[failure(now-1)]})],
+        );
+        let plan = snapshot(rpc, now - 600, vec![busy]).await;
+        assert!(plan.live && plan.jobs.is_empty());
+    }
+
+    #[test]
+    fn late_recheck_excludes_post_switch_new_turns_and_preserves_the_fixed_window() {
+        let mut plan = Plan {
+            since: 400,
+            switch_at: Some(1000),
+            live_turns: BTreeMap::from([
+                ("prior".into(), "original".into()),
+                ("manual".into(), "old".into()),
+            ]),
+            ..Default::default()
+        };
+        let next = Plan {
+            jobs: vec![
+                quota_job("fresh", 1001),
+                quota_job("boundary", 1000),
+                quota_job("prior", 1010),
+                quota_job("manual", 990),
+                quota_job("in_window", 400),
+                quota_job("stale", 399),
+            ],
+            ..Default::default()
+        };
+        plan.collect_late_failures(&next);
+        assert_eq!(
+            plan.jobs,
+            [quota_job("in_window", 400), quota_job("prior", 1010)]
+        );
+        let mut pinned = Plan {
+            pinned: Some("only".into()),
+            since: 400,
+            switch_at: Some(1000),
+            ..Default::default()
+        };
+        pinned.collect_late_failures(&next);
+        assert!(pinned.jobs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn two_desktop_failures_are_combined_and_handed_off_in_failure_order() {
+        let now = Utc::now().timestamp();
+        let mut plan = snapshot(
+            scripted(
+                vec![row(SECOND, now)],
+                vec![json!({"data":[failure(now-8)]})],
+            ),
+            now - 600,
+            vec![],
+        )
+        .await;
+        plan.switch_at = Some(now - 4);
+        let again = snapshot(
+            scripted(
+                vec![row(SECOND, now)],
+                vec![json!({"data":[failure(now-8)]})],
+            ),
+            now - 600,
+            vec![quota_job(FIRST, now - 19), quota_job(SECOND, now - 8)],
+        )
+        .await;
+        plan.collect_late_failures(&again);
+        assert_eq!(plan.target(), Some(FIRST));
+        let mut delivery = TestDelivery::default();
+        let (running, ok) = run_queue(&plan.jobs, &mut delivery).await.unwrap();
+        assert!(ok);
+        assert_eq!(
+            running
+                .iter()
+                .map(|job| job.thread.as_str())
+                .collect::<Vec<_>>(),
+            [FIRST, SECOND]
+        );
+        assert_eq!(delivery.events.len(), 4);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn missing_index_can_settle_but_a_newer_turn_cannot_be_retried_or_sent() {
+        let job = quota_job(FIRST, 1000);
+        let page = json!({"data":[row(FIRST,1000)]});
+        let mut rpc = Script {
+            pages: [json!({"data":[]}), page.clone(), page.clone()].into(),
+            turns: [json!({"data":[]}), json!({"data":[failure(1000)]})].into(),
+        };
+        assert_eq!(check_remote(&mut rpc, &job, true).await, Ok(()));
+        let mut missing = Script {
+            pages: vec![json!({"data":[]}); 3].into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            check_remote(&mut missing, &job, true).await,
+            Err("read_failed")
+        );
+        let mut manual = scripted(
+            vec![row(FIRST, 1001)],
+            vec![json!({"data":[
+                {"id":"manual","status":"completed","completedAt":1001}
+            ]})],
+        );
+        assert_eq!(check_remote(&mut manual, &job, true).await, Err("changed"));
+        let mut active = row(FIRST, 1002);
+        active["status"]["type"] = json!("active");
+        let mut active = scripted(vec![active], vec![]);
+        assert_eq!(check_remote(&mut active, &job, true).await, Err("busy"));
+    }
+
+    #[tokio::test]
+    async fn partial_scans_cannot_be_mistaken_for_idle_or_authorize_a_send() {
+        let now = Utc::now().timestamp();
+        let hint = quota_job(FIRST, now - 5);
+        let plan = snapshot(
+            scripted(vec![row(FIRST, now)], vec![Value::Null]),
+            now - 600,
+            vec![hint],
+        )
+        .await;
+        assert!(plan.incomplete() && plan.jobs.is_empty());
+        let mut lost = scripted(vec![], vec![]);
+        let mut check = Plan::default();
+        scan_with(
+            &mut lost,
+            &mut check,
+            &BTreeMap::from([(FIRST.into(), "running".into())]),
+            BTreeMap::new(),
+        )
+        .await
+        .unwrap();
+        assert!(check.incomplete());
+    }
+
+    #[tokio::test]
+    async fn a_local_failure_cannot_clear_a_missing_active_thread() {
+        let now = Utc::now().timestamp();
+        let mut active = row(FIRST, now);
+        active["status"]["type"] = json!("active");
+        let watching = snapshot(
+            scripted(vec![active], vec![json!({"data":[]})]),
+            now - RECENT,
+            vec![],
+        )
+        .await;
+        assert!(watching.live && watching.live_turns[FIRST].is_empty());
+        for mut rpc in [
+            scripted(vec![], vec![]),
+            scripted(vec![row(FIRST, now)], vec![json!({"data":[]})]),
+        ] {
+            let mut check = Plan::default();
+            scan_with(
+                &mut rpc,
+                &mut check,
+                &watching.live_turns,
+                BTreeMap::from([(FIRST.into(), quota_job(FIRST, now - 3))]),
+            )
+            .await
+            .unwrap();
+            assert!(check.incomplete() && check.jobs.is_empty());
+            assert_eq!(check.unread, [FIRST]);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_partial_index_gets_one_more_chance_even_if_another_job_is_ready() {
+        let now = Utc::now().timestamp();
+        let mut first = snapshot(
+            scripted(
+                vec![row(FIRST, now), row(SECOND, now)],
+                vec![json!({"data":[failure(now-9)]}), json!({"data":[]})],
+            ),
+            now - RECENT,
+            vec![],
+        )
+        .await;
+        first.switch_at = Some(now);
+        let complete = snapshot(
+            scripted(
+                vec![row(FIRST, now), row(SECOND, now)],
+                vec![
+                    json!({"data":[failure(now-9)]}),
+                    json!({"data":[failure(now-3)]}),
+                ],
+            ),
+            now - RECENT,
+            vec![],
+        )
+        .await;
+        assert_eq!(first.jobs.len(), 1);
+        assert!(first.needs_index_retry(&first));
+        first.collect_late_failures(&complete);
+        assert_eq!(first.jobs, complete.jobs);
+        assert!(!complete.needs_index_retry(&complete));
+        first.pinned = Some(FIRST.into());
+        assert!(!first.needs_index_retry(&first));
     }
 
     #[test]

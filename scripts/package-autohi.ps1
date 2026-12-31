@@ -62,6 +62,35 @@ try {
         $properties.UpgradeCode -eq '{55F90CA4-617A-5350-A7CF-F6F24252866B}') {
         throw 'Unexpected MSI identity, version, upgrade code or reboot policy.'
     }
+    # AutoHi revisions share a three-part MSI version. Check the generated
+    # upgrade rule, including the same-version case, before publishing files.
+    if ([int]$release.revision -gt 1) {
+        $view = $db.OpenView('SELECT `UpgradeCode`, `VersionMin`, `VersionMax`, `Attributes`, `ActionProperty` FROM `Upgrade`')
+        $view.Execute()
+        $upgradeFound = $false
+        $baseVersion = [version]$version
+        # Windows Installer Upgrade table attribute bits.
+        $onlyDetect = 0x002
+        $minInclusive = 0x100
+        $maxInclusive = 0x200
+        while ($row = $view.Fetch()) {
+            if ($row.StringData(1) -ne $properties.UpgradeCode -or
+                $row.StringData(5) -ne 'WIX_UPGRADE_DETECTED') { continue }
+            $min = $row.StringData(2)
+            $max = $row.StringData(3)
+            $flags = $row.IntegerData(4)
+            if ($flags -band $onlyDetect) { continue }
+            if ($min -and $min -ne '0' -and ([version]$min -gt $baseVersion -or
+                ([version]$min -eq $baseVersion -and !($flags -band $minInclusive)))) { continue }
+            if ($max -and ([version]$max -lt $baseVersion -or
+                ([version]$max -eq $baseVersion -and !($flags -band $maxInclusive)))) { continue }
+            $upgradeFound = $true
+        }
+        $view.Close()
+        if (-not $upgradeFound -or $properties.REINSTALLMODE -cnotmatch 'a') {
+            throw 'The MSI must replace an earlier AutoHi revision with the same base version.'
+        }
+    }
     $view = $db.OpenView('SELECT `FileName` FROM `File`')
     $view.Execute()
     $installed = while ($row = $view.Fetch()) { ($row.StringData(1) -split '\|')[-1] }

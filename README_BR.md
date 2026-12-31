@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | Português-BR | [Histórico](CHANGELOG.md)
 
-**4.0.66 · AutoHi.1 · Windows x64** · [Código do AutoHi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.66 · AutoHi.2 · Windows x64** · [Código do AutoHi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
 O AutoHi é uma versão não oficial do [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_BR.md) mantida por [baituoo](https://github.com/baituoo), sem vínculo com a equipe do CC Switch ou com a OpenAI.
 

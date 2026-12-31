@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | 日本語 | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [Changelog](CHANGELOG.md)
 
-**4.0.66 · AutoHi.1 · Windows x64** · [AutoHi のソースコード（autohi ブランチ）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.66 · AutoHi.2 · Windows x64** · [AutoHi のソースコード（autohi ブランチ）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
 [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_JA.md) をベースに、baituoo が独自に保守する非公式フォークです。CC Switch の開発チームおよび OpenAI の公認は受けていません。
 

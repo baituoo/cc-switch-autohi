@@ -1,7 +1,7 @@
 {
   "baseVersion": "4.0.66",
-  "revision": 1,
-  "label": "AutoHi.1",
-  "releaseVersion": "4.0.66-ah1",
-  "tag": "autohi-v4.0.66-ah1"
+  "revision": 2,
+  "label": "AutoHi.2",
+  "releaseVersion": "4.0.66-ah2",
+  "tag": "autohi-v4.0.66-ah2"
 }

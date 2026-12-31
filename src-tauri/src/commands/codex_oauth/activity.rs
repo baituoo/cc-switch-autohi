@@ -12,7 +12,7 @@ use std::{
 const TAIL: u64 = 256 * 1024;
 const MAX_SLEEP_MS: i64 = 12 * 60 * 60 * 1000;
 
-fn databases(home: &Path) -> Vec<PathBuf> {
+pub(super) fn databases(home: &Path) -> Vec<PathBuf> {
     let config = std::fs::read_to_string(home.join("config.toml")).unwrap_or_default();
     codex_state_db_paths(home, &config)
         .into_iter()
@@ -21,13 +21,13 @@ fn databases(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn reader(path: &Path) -> rusqlite::Result<Connection> {
+pub(super) fn reader(path: &Path) -> rusqlite::Result<Connection> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     db.busy_timeout(Duration::from_millis(400))?;
     Ok(db)
 }
 
-fn rollout(home: &Path, db: &Connection, thread: &str) -> Option<PathBuf> {
+pub(super) fn rollout(home: &Path, db: &Connection, thread: &str) -> Option<PathBuf> {
     let path: String = db
         .query_row(
             "SELECT rollout_path FROM threads WHERE id=?1 AND archived=0",

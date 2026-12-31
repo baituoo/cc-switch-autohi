@@ -472,7 +472,7 @@ async fn rotate(
     s.0.lock().unwrap().get_mut(id).ok_or(())?.pending =
         Some(PendingSwitch::Selected(target.clone()));
     let other = &target.account;
-    let plan = if o.restart && sessions_enabled() {
+    let mut plan = if o.restart && sessions_enabled() {
         match recovery::discover(o).await {
             Ok(plan) => Some(plan),
             Err(reason) => return Ok((reason, 60)),
@@ -498,6 +498,9 @@ async fn rotate(
         .is_some_and(|end| end <= Utc::now().timestamp())
     {
         return Ok(("changed", 5));
+    }
+    if let Some(plan) = plan.as_mut() {
+        plan.seal_before_switch();
     }
     if crate::commands::switch_provider(s.2.clone(), "codex".to_owned(), target.provider.clone())
         .await

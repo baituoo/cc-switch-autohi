@@ -1,5 +1,13 @@
 # Changelog
 
+## AutoHi 4.0.66 · AutoHi.2 · Windows x64
+
+- Recover recent quota failures missed by the first desktop scan. Read the paired local Codex state and turn indexes in read-only mode and recheck eligible failures before restarting.
+- Keep the original discovery window while waiting for other tasks. Exclude new post-switch turns and require an exact match for a task that was already running.
+- Recheck the failed turn, queued messages and account before delivery. A new user message, an archived session or conflicting evidence cancels the follow-up. Only Codex Desktop executes the instruction.
+- Log the last six characters of the thread ID, the source and the reason for matching or skipping a candidate. Omit conversation text, titles and account details.
+- Keep the upstream base at 4.0.66 and the CC Switch database schema at 32. Use the tag autohi-v4.0.66-ah2 for this Windows x64 revision.
+
 ## AutoHi 4.0.66 · AutoHi.1 · Windows x64
 
 - Sync the [CC Switch v4.0.66 release](https://github.com/farion1231/cc-switch/releases/tag/v4.0.66) at [72f771a](https://github.com/farion1231/cc-switch/commit/72f771a66f8aedafb08afe6332881ed6c99e96f9). Windows session management can resume sessions in the preferred terminal. AutoHi's automatic follow-ups still run only in Codex desktop.
