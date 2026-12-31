@@ -22,14 +22,14 @@ In 4.0.66, the switch preview, scheduler and batch settings show workspace names
 | A switch interrupts your work | Wait for Codex desktop to become idle and request a normal restart. Reopen a selected thread or resume recent quota failures in order. Each confirmed start lets the next thread proceed. The default prompt is `继续`. |
 | Several accounts need the same setup | Preview changes and apply timer settings, switching and recovery settings, or both to selected accounts. |
 
-Choose a model, reasoning effort and optional thread for scheduled messages. **Recovery uses Codex desktop only** and follows the permissions, approval settings and model in that session. The scheduler checks reported usage periodically. Sending a message consumes quota and cannot guarantee when a service window starts.
+Choose a model and reasoning effort for temporary messages. **Scheduled thread messages and switch recovery both run in Codex Desktop** with the thread’s model, reasoning effort, permissions and approval settings. Enable **Send once** to return to a temporary background `hi` on future resets after the desktop task starts. The scheduler checks reported usage periodically. Sending a message consumes quota and cannot guarantee when a service window starts.
 
 ## Install and use
 
 1. Back up `~/.cc-switch`, quit any other CC Switch instance from the tray and stop any separate quota helper. Old automation settings can carry over.
 2. If a [release](https://github.com/baituoo/cc-switch-autohi/releases) is available, choose the per-user MSI or extract the portable ZIP and run `cc-switch.exe`. Verify the SHA-256 checksum. Builds are unsigned. Updates are manual.
 3. Open **Accounts → ChatGPT accounts** and use the automation button next to an account. Enable each feature separately. For switching, opt in at least two direct accounts and configure recovery on the account you switch **from**.
-4. Start with a temporary message. Scheduled messages targeting a specific thread use the Codex CLI in read-only mode and may temporarily lock that thread. For desktop recovery, install Codex desktop and keep its thread links enabled.
+4. Start with a temporary message. Install Codex Desktop and keep its thread links enabled for thread delivery. Review existing instructions before upgrading as desktop tasks may change files. A scheduled thread message requires the matching account and never triggers an account switch or restart.
 
 To build from the `autohi` branch on Windows, install the [build prerequisites](docs/AUTOHI_RELEASE.md), then run in PowerShell 7:
 

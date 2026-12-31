@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createInstance } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -68,13 +69,69 @@ const batch = {
     },
   ],
 };
-function open() {
+function renderPanel() {
   return renderWithQueryClient(
     <I18nextProvider i18n={i18n}>
       <CodexAutomationStatus accounts={accounts} />
     </I18nextProvider>,
   );
 }
+
+function open() {
+  const view = renderPanel();
+  fireEvent.click(screen.getByRole("button", { name: labels.title }));
+  return view;
+}
+
+it("starts collapsed on each visit and toggles the latest recovery details by keyboard and click", async () => {
+  const user = userEvent.setup();
+  invoke.mockResolvedValue({
+    ...preview(),
+    batches: [{ ...batch, live: false, event: "partial" }],
+  });
+  const { unmount } = renderPanel();
+  const toggle = screen.getByRole("button", { name: labels.title });
+  await screen.findByText(labels.empty);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("direct@example.com")).not.toBeInTheDocument();
+  expect(screen.queryByText("修复导入流程")).not.toBeInTheDocument();
+
+  toggle.focus();
+  await user.keyboard("{Enter}");
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText(labels.latest)).toBeVisible();
+  expect(screen.getByText("修复导入流程")).toBeVisible();
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText(labels.latest)).not.toBeInTheDocument();
+
+  await user.click(toggle);
+  unmount();
+  renderPanel();
+  await screen.findByText(labels.empty);
+  expect(screen.getByRole("button", { name: labels.title })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
+it("updates the queue summary without expanding on refresh or settings changes", async () => {
+  invoke
+    .mockResolvedValueOnce(preview())
+    .mockResolvedValueOnce({ ...preview(), batches: [batch] })
+    .mockResolvedValueOnce(preview());
+  renderPanel();
+  const toggle = screen.getByRole("button", { name: labels.title });
+  await screen.findByText(labels.empty);
+  fireEvent.click(screen.getByRole("button", { name: zh.common.refresh }));
+  await screen.findByText(labels.active);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("修复导入流程")).not.toBeInTheDocument();
+  fireEvent(window, new Event("codex-automation-updated"));
+  await screen.findByText(labels.empty);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(invoke).toHaveBeenCalledTimes(3);
+});
 
 it("shows the direct account and the reset-aware preview without invoking quota or desktop commands", async () => {
   invoke.mockResolvedValue(preview());
@@ -217,7 +274,7 @@ it("handles read errors with a local retry and hides the panel when Codex is dis
   invoke
     .mockRejectedValueOnce(new Error("internal"))
     .mockResolvedValueOnce(null);
-  open();
+  renderPanel();
   const retry = await screen.findByRole("button", { name: zh.common.retry });
   expect(screen.getByText(zh.codexAutomation.retrying)).toBeInTheDocument();
   fireEvent.click(retry);

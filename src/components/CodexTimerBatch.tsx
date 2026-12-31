@@ -170,13 +170,22 @@ export function CodexTimerBatch({
                   {o.conversation
                     ? threadName(o.conversation)
                     : t("codexAutomation.batch.temporary")}
+                  {o.conversation &&
+                    o.send_once &&
+                    " · " + t("codexAutomation.sendOnce")}
                 </dd>
                 <dt className="text-fg-2">
                   {t("codexAutomation.batch.modelEffort")}
                 </dt>
                 <dd>
-                  {o.model || t("codexAutomation.autoModel")} ·{" "}
-                  {effort || t("codexAutomation.batch.defaultEffort")}
+                  {o.conversation ? (
+                    t("codexAutomation.desktopSettings")
+                  ) : (
+                    <>
+                      {o.model || t("codexAutomation.autoModel")} ·{" "}
+                      {effort || t("codexAutomation.batch.defaultEffort")}
+                    </>
+                  )}
                 </dd>
                 <dt className="text-fg-2">{t("codexAutomation.message")}</dt>
                 <dd className="max-h-20 overflow-y-auto whitespace-pre-wrap">
@@ -214,6 +223,12 @@ export function CodexTimerBatch({
               </>
             )}
           </dl>
+          {send && o.conversation && (
+            <p className="text-caption leading-relaxed text-fg-2">
+              {t("codexAutomation.threadHint")}{" "}
+              {o.send_once && t("codexAutomation.sendOnceHint")}
+            </p>
+          )}
           {rotate && proceed && (
             <p className="text-caption leading-relaxed text-fg-2">
               {t("codexAutomation.batch.desktopOnly")}

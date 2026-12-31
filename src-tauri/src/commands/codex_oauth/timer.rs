@@ -22,6 +22,7 @@ pub struct Options {
     model: String,
     effort: String,
     conversation: String,
+    send_once: bool,
     prompt: String,
     rotate: bool,
     restart: bool,
@@ -38,6 +39,13 @@ pub struct Timer {
     last_event: String,
     last_at: i64,
     options: Options,
+    // Scheduled messages have their own receipt. They must never overwrite
+    // the recovery batch or pretend that a provider switch took place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scheduled: Option<recovery::Report>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scheduled_guard: Option<recovery::scheduled::Guard>,
+    send_revision: u32,
     recovery: Vec<recovery::Report>,
     // Belongs to last_event, including when this account is now on standby.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -110,6 +118,12 @@ fn load() -> Timers {
         .collect()
 }
 fn normalize(t: &mut Timer, from_disk: bool) {
+    if t.options.conversation.is_empty() {
+        t.options.send_once = false;
+    }
+    if from_disk {
+        recovery::scheduled::on_load(t);
+    }
     if t.options.prompt.is_empty() {
         t.options.prompt = "hi".into()
     }
@@ -137,9 +151,11 @@ fn validate(o: &Options, scope: TimerScope) -> Result<(), String> {
         && (!valid_id(&o.conversation)
             || o.prompt.trim().is_empty()
             || o.prompt.len() > 32768
-            || o.model.len() > 160
-            || o.effort.len() > 24
-            || (!o.effort.is_empty() && o.model.is_empty()))
+            || (o.conversation.is_empty()
+                && (o.send_once
+                    || o.model.len() > 160
+                    || o.effort.len() > 24
+                    || (!o.effort.is_empty() && o.model.is_empty()))))
     {
         return Err("请检查定时消息、模型、思考强度及会话设置".into());
     }
@@ -160,7 +176,26 @@ fn view(timer: &Timer) -> Timer {
     normalize(&mut result, false);
     result.sessions_enabled = Some(sessions_enabled());
     result.attempted.clear();
+    result.scheduled_guard = None;
+    if result.sessions_enabled == Some(false) {
+        result.scheduled = None;
+    }
     result
+}
+
+// A dialog opened before a one-shot was consumed must not silently restore it,
+// even when an unrelated switch setting is saved in the same dialog.
+#[derive(Deserialize)]
+pub struct SendRevision {
+    account: String,
+    revision: u32,
+}
+
+fn check_revision(map: &Timers, expected: Option<&SendRevision>) -> Result<(), String> {
+    if expected.is_some_and(|e| map.get(&e.account).map_or(0, |t| t.send_revision) != e.revision) {
+        return Err("定时发送设置已更新，请重新打开设置确认，避免重复发送".into());
+    }
+    Ok(())
 }
 
 // Merge each selected section into the latest account data under one mutex.
@@ -188,18 +223,25 @@ fn apply_settings(
             return Err("所选账号正在核对额度或执行任务，未保存任何更改，请稍后再试".into());
         }
         normalize(t, false);
-        let dest = &mut t.options;
         if scope != TimerScope::Switch {
-            if o.enabled && !dest.enabled && t.due == 0 {
+            if o.enabled && !t.options.enabled && t.due == 0 {
                 t.due = now + 10;
             }
+            recovery::scheduled::settings_changed(t, o)?;
+            let dest = &mut t.options;
             dest.enabled = o.enabled;
             dest.prompt.clone_from(&o.prompt);
-            dest.model.clone_from(&o.model);
-            dest.effort.clone_from(&o.effort);
             dest.conversation.clone_from(&o.conversation);
+            dest.send_once = o.send_once;
+            // The desktop owns its model and reasoning settings. Do not
+            // copy an invisible model from another account in batch mode.
+            if o.conversation.is_empty() {
+                dest.model.clone_from(&o.model);
+                dest.effort.clone_from(&o.effort);
+            }
         }
         if scope != TimerScope::Send {
+            let dest = &mut t.options;
             dest.rotate = o.rotate;
             dest.restart = o.restart;
             dest.proceed = o.proceed;
@@ -224,11 +266,13 @@ fn apply_settings(
 pub fn codex_hi_timer(
     account_id: String,
     options: Option<Options>,
+    expected: Option<SendRevision>,
     state: State<'_, Arc<Scheduler>>,
 ) -> Result<Timer, String> {
     crate::scope::require_enabled(&AppType::Codex).map_err(|e| e.to_string())?;
     let mut map = state.0.lock().map_err(|_| "计时服务不可用")?;
     if let Some(o) = options {
+        check_revision(&map, expected.as_ref())?;
         apply_settings(
             &mut map,
             std::slice::from_ref(&account_id),
@@ -255,6 +299,7 @@ pub async fn codex_hi_timer_batch(
     account_ids: Vec<String>,
     options: Options,
     scope: TimerScope,
+    expected: Option<SendRevision>,
     state: State<'_, Arc<Scheduler>>,
     oauth: State<'_, CodexOAuthState>,
 ) -> Result<BTreeMap<String, Timer>, String> {
@@ -275,7 +320,11 @@ pub async fn codex_hi_timer_batch(
     }
     // A model offered to the editing account may not be offered to a target.
     // Check each target before taking the scheduler lock. No prompt is sent.
-    if scope != TimerScope::Switch && options.enabled && !options.model.is_empty() {
+    if scope != TimerScope::Switch
+        && options.enabled
+        && options.conversation.is_empty()
+        && !options.model.is_empty()
+    {
         for id in &account_ids {
             let account = accounts
                 .iter()
@@ -312,6 +361,9 @@ pub async fn codex_hi_timer_batch(
     }
     crate::scope::require_enabled(&AppType::Codex).map_err(|e| e.to_string())?;
     let mut map = state.0.lock().map_err(|_| "计时服务不可用")?;
+    if scope != TimerScope::Switch {
+        check_revision(&map, expected.as_ref())?;
+    }
     apply_settings(&mut map, &account_ids, &options, scope, save)
 }
 
@@ -354,6 +406,10 @@ pub fn start_hi_timers(manager: Arc<CodexOAuthManager>, app: tauri::AppHandle) -
                     if result.is_err()
                         && s.0.lock().unwrap().get(&id).is_some_and(|t| {
                             matches!(t.status.as_str(), "recovering" | "restoring")
+                                || matches!(
+                                    t.scheduled_guard,
+                                    Some(recovery::scheduled::Guard::Claimed { .. })
+                                )
                         })
                     {
                         result = Ok(task.await);
@@ -552,6 +608,7 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
         }
         let result = (t.due, t.options.clone());
         if old != result.0 {
+            recovery::scheduled::end_wait(t);
             save(&map).map_err(|_| ())?
         }
         result
@@ -562,11 +619,23 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
         }
         return Ok((if week >= 100. { "weekly" } else { "exhausted" }, 300));
     }
+    if o.enabled
+        && !o.conversation.is_empty()
+        && can_send(&o)
+        && recovery::scheduled::unresolved(s, id)
+    {
+        // Reconcile a possible write before considering the next window,
+        // even if that message already used some of the new quota.
+        return Ok(recovery::scheduled::reconcile(s, m, id).await);
+    }
     if !o.enabled || !should_send(due, now, five, week) {
         return Ok(("armed", 300));
     }
     if !can_send(&o) {
         return Ok(("standby", 30));
+    }
+    if !o.conversation.is_empty() {
+        return Ok(recovery::scheduled::send(s, m, id, &o, due).await);
     }
     let models = models_for_account(m, id).await.map_err(|_| ())?;
     let model = if o.model.is_empty() {
@@ -580,22 +649,8 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
     .ok_or(())?;
     // A model lookup may have refreshed the login. Resolve credentials only
     // after that lookup and only for a temporary request.
-    enum Route<'a> {
-        Thread(tokio::sync::MutexGuard<'a, ()>, std::path::PathBuf),
-        Temporary(String, String),
-    }
-    let route = if !o.conversation.is_empty() {
-        let guard = s.1.lock().await;
-        if !can_send(&o) || !desktop::matches_account(m, id).await {
-            return Ok(("identity", 90));
-        }
-        let (cwd, _, _) = desktop::thread(&o.conversation).await?;
-        Route::Thread(guard, cwd)
-    } else {
-        let token = m.get_valid_token_for_account(id).await.map_err(|_| ())?;
-        let account = m.chatgpt_account_id_for_account(id).await.map_err(|_| ())?;
-        Route::Temporary(token, account)
-    };
+    let token = m.get_valid_token_for_account(id).await.map_err(|_| ())?;
+    let account = m.chatgpt_account_id_for_account(id).await.map_err(|_| ())?;
     if !can_send(&o) {
         return Ok(("standby", 30));
     }
@@ -608,20 +663,6 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
         t.due = Utc::now().timestamp() + 18010;
         save(&map).map_err(|_| ())?;
     }
-    let (token, account) = match route {
-        Route::Temporary(token, account) => (token, account),
-        Route::Thread(_guard, cwd) => {
-            desktop::resume(
-                &o.conversation,
-                cwd,
-                (!o.model.is_empty()).then_some(o.model.as_str()),
-                (!o.effort.is_empty()).then_some(o.effort.as_str()),
-                &o.prompt,
-            )
-            .await?;
-            return Ok(("sent", 30));
-        }
-    };
     use crate::proxy::providers::codex_oauth_auth::{
         CODEX_OAUTH_CLIENT_VERSION, CODEX_OAUTH_ORIGINATOR,
     };

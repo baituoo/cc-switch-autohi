@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::{json, Value};
 use std::{path::PathBuf, process::Stdio, time::Duration};
-use tokio::{io::AsyncWriteExt, process::Command};
+use tokio::process::Command;
 
 #[path = "protocol.rs"]
 mod protocol;
@@ -77,6 +77,19 @@ pub(super) async fn matches_account(m: &CodexOAuthManager, id: &str) -> bool {
     }
     true
 }
+pub(super) fn desktop_thread(t: &Value) -> bool {
+    t["source"] == "vscode"
+        && t["originator"] == "Codex Desktop"
+        && t["modelProvider"] == "openai"
+        && t["ephemeral"] == false
+        && t["parentThreadId"].is_null()
+        && (t["threadSource"].is_null() || t["threadSource"] == "user")
+        && t["agentPath"].is_null()
+        && t["id"]
+            .as_str()
+            .is_some_and(|s| uuid::Uuid::parse_str(s).is_ok())
+}
+
 #[tauri::command]
 pub async fn codex_timer_threads() -> Result<Vec<Value>, String> {
     crate::scope::Feature::Sessions
@@ -94,18 +107,12 @@ pub async fn codex_timer_threads() -> Result<Vec<Value>, String> {
             .await
             .map_err(|_| "无法读取桌面端会话")?;
         for item in response["data"].as_array().ok_or("无会话列表")? {
-            if item["ephemeral"] == true
-                || item["parentThreadId"].is_string()
-                || item["modelProvider"] != "openai"
-            {
+            if !desktop_thread(item) {
                 continue;
             }
             let Some(id) = item["id"].as_str() else {
                 continue;
             };
-            if uuid::Uuid::parse_str(id).is_err() {
-                continue;
-            }
             let name = item["name"]
                 .as_str()
                 .or_else(|| item["preview"].as_str())
@@ -147,68 +154,6 @@ pub async fn codex_timer_models(
         out.push(json!({"id":model.id,"levels":levels}));
     }
     Ok(out)
-}
-pub(super) async fn thread(id: &str) -> Result<(PathBuf, String, String), ()> {
-    uuid::Uuid::parse_str(id).map_err(|_| ())?;
-    let t = rpc("thread/read", json!({"threadId":id,"includeTurns":true})).await?;
-    let v = &t["thread"];
-    let last = v["turns"].as_array().and_then(|a| a.last()).ok_or(())?;
-    if v["id"] != id
-        || v["modelProvider"] != "openai"
-        || last["status"] == "inProgress"
-        || v["status"]["type"] == "active"
-    {
-        return Err(());
-    }
-    let cwd = PathBuf::from(v["cwd"].as_str().ok_or(())?);
-    if !cwd.is_absolute() || !cwd.is_dir() {
-        return Err(());
-    }
-    Ok((
-        cwd,
-        last["id"].as_str().ok_or(())?.to_string(),
-        last["status"].as_str().ok_or(())?.to_string(),
-    ))
-}
-pub(super) async fn resume(
-    id: &str,
-    cwd: PathBuf,
-    model: Option<&str>,
-    effort: Option<&str>,
-    msg: &str,
-) -> Result<(), ()> {
-    let mut cmd = command(&cli().await?);
-    cmd.current_dir(cwd).args([
-        "exec",
-        "--sandbox",
-        "read-only",
-        "--skip-git-repo-check",
-        "resume",
-    ]);
-    if let Some(v) = model {
-        cmd.arg("--model").arg(v);
-    }
-    if let Some(v) = effort {
-        cmd.arg("--effort").arg(v);
-    }
-    let mut child = cmd
-        .args([id, "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()
-        .map_err(|_| ())?;
-    child
-        .stdin
-        .take()
-        .ok_or(())?
-        .write_all(msg.as_bytes())
-        .await
-        .map_err(|_| ())?;
-    if child.wait().await.map_err(|_| ())?.success() {
-        Ok(())
-    } else {
-        Err(())
-    }
 }
 #[cfg(windows)]
 #[path = "restart_manager.rs"]

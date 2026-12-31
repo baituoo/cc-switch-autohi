@@ -1,12 +1,13 @@
 //! Snapshot failed desktop turns before changing accounts. Only their ids,
 //! structured status and timestamps enter the queue. Never log conversation text.
 use super::*;
-use desktop::Client;
+use desktop::{desktop_thread, Client};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
 mod activity;
 mod history;
+pub(super) mod scheduled;
 
 const RECENT: i64 = 600;
 const IDLE_LIMIT: Duration = Duration::from_secs(600);
@@ -54,8 +55,8 @@ pub(super) fn abort(t: &mut Timer) {
     t.last_at = Utc::now().timestamp();
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Job {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Job {
     thread: String,
     turn: String,
     status: String,
@@ -190,19 +191,6 @@ impl Plan {
     }
 }
 
-fn desktop_thread(t: &Value) -> bool {
-    t["source"] == "vscode"
-        && t["originator"] == "Codex Desktop"
-        && t["modelProvider"] == "openai"
-        && t["ephemeral"] == false
-        && t["parentThreadId"].is_null()
-        && (t["threadSource"].is_null() || t["threadSource"] == "user")
-        && t["agentPath"].is_null()
-        && t["id"]
-            .as_str()
-            .is_some_and(|s| uuid::Uuid::parse_str(s).is_ok())
-}
-
 // Keep discovery and validation independent of the queue's write interface.
 trait Reader: Send {
     fn request(
@@ -237,7 +225,11 @@ async fn latest(client: &mut impl Reader, id: &str) -> Result<Option<Job>, ()> {
 fn trace_thread(id: &str, source: &'static str, reason: &'static str) {
     if let Ok(uuid) = uuid::Uuid::parse_str(id) {
         let short = uuid.as_u128() & 0xff_ffff;
-        log::info!("Codex recovery: thread={short:06x} source={source} reason={reason}");
+        if source == "scheduled" {
+            log::info!("Codex scheduled: thread={short:06x} state={reason}");
+        } else {
+            log::info!("Codex recovery: thread={short:06x} source={source} reason={reason}");
+        }
     }
 }
 
@@ -451,7 +443,12 @@ pub(super) async fn discover(o: &Options) -> Result<Plan, &'static str> {
 
 // Serialised with the timer file's existing mutex. A claim is written BEFORE
 // enqueueing. Lost acknowledgements must not cause another automatic submission.
-fn claim(map: &mut Timers, id: &str, job: &Job) -> Result<(), &'static str> {
+fn claim(
+    map: &mut Timers,
+    id: &str,
+    job: &Job,
+    scheduled_id: Option<&str>,
+) -> Result<(), &'static str> {
     if map
         .values()
         .any(|t| t.attempted.get(&job.thread) == Some(&job.turn))
@@ -459,12 +456,16 @@ fn claim(map: &mut Timers, id: &str, job: &Job) -> Result<(), &'static str> {
         return Err("duplicate");
     }
     let timer = map.get_mut(id).ok_or("aborted")?;
-    let item = timer
-        .recovery
-        .iter_mut()
-        .find(|r| r.thread_id == job.thread && r.state == "checking")
-        .ok_or("aborted")?;
-    item.set("submitting");
+    if let Some(message) = scheduled_id {
+        scheduled::claim(timer, job, message)?;
+    } else {
+        let item = timer
+            .recovery
+            .iter_mut()
+            .find(|r| r.thread_id == job.thread && r.state == "checking")
+            .ok_or("aborted")?;
+        item.set("submitting");
+    }
     timer.attempted.insert(job.thread.clone(), job.turn.clone());
     Ok(())
 }
@@ -562,6 +563,12 @@ fn unchanged(job: &Job, current: Option<&Job>) -> Result<(), &'static str> {
 // a manual "continue" has the same text but a different client ID.
 fn observed(job: &Job, page: &Value, message: &str) -> Result<Option<Job>, &'static str> {
     let turns = page["data"].as_array().ok_or("read_failed")?;
+    // Reconciliation after a restart can also see later manual turns.
+    // Only the direct successor of the original turn can be our receipt.
+    let turns = turns
+        .windows(2)
+        .find(|pair| pair[1]["id"] == job.turn)
+        .unwrap_or(turns);
     let newest = turns.first().ok_or("read_failed")?;
     let current = Job::parse(&job.thread, newest).ok_or("read_failed")?;
     if current.turn == job.turn {
@@ -601,20 +608,40 @@ fn outcome(current: &Job) -> Option<&'static str> {
     })
 }
 
+#[derive(Clone, Copy)]
+enum Trigger<'a> {
+    Switch { auto: bool, prompt: &'a str },
+    Scheduled { prompt: &'a str },
+}
+
+impl<'a> Trigger<'a> {
+    fn prompt(self) -> &'a str {
+        match self {
+            Self::Switch { prompt, .. } | Self::Scheduled { prompt } => prompt,
+        }
+    }
+
+    fn verify_desktop(self) -> bool {
+        !matches!(self, Self::Switch { auto: false, .. })
+    }
+}
+
 struct Batch<'a> {
     scheduler: &'a Scheduler,
     source: &'a str,
     target: &'a str,
     expected: &'a str,
-    options: &'a Options,
+    trigger: Trigger<'a>,
     opened: bool,
 }
 
 impl Batch<'_> {
     fn check_account(&self) -> Result<(), &'static str> {
-        still_active(self.scheduler, self.target)
-            .then_some(())
-            .ok_or("unverified")
+        let valid = match self.trigger {
+            Trigger::Switch { .. } => still_active(self.scheduler, self.target),
+            Trigger::Scheduled { .. } => scheduled::active_account(self.scheduler, self.target),
+        };
+        valid.then_some(()).ok_or("unverified")
     }
 
     // Watch all confirmed starts with one read-only client. This runs after
@@ -675,39 +702,27 @@ impl Batch<'_> {
         queued_id: &str,
     ) -> Result<Job, &'static str> {
         let entries = client.queued(&job.thread).await?;
-        if entries.len() != 1
-            || entries[0]["id"] != queued_id
-            || entries[0]["clientUserMessageId"] != message
-        {
-            return Err("queue_busy");
+        if !entries.is_empty() {
+            if entries.len() != 1
+                || entries[0]["id"] != queued_id
+                || entries[0]["clientUserMessageId"] != message
+            {
+                return Err("queue_busy");
+            }
+            check_latest(client, job, self.trigger.verify_desktop()).await?;
+            self.check_account()?;
+            desktop::open_thread(Some(&job.thread))
+                .await
+                .map_err(|_| "open_failed")?;
+            self.opened = true;
         }
-        check_latest(client, job, self.options.auto_resume).await?;
-        self.check_account()?;
-        desktop::open_thread(Some(&job.thread))
-            .await
-            .map_err(|_| "open_failed")?;
-        self.opened = true;
+        // An already-open desktop can dequeue before the receipt is read.
+        // An empty queue alone is never proof that our message started.
         let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
         loop {
             self.check_account()?;
-            let page = client
-                .call(
-                    "thread/turns/list",
-                    json!({
-                        "threadId":job.thread,"limit":2,"sortDirection":"desc","itemsView":"summary"
-                    }),
-                )
-                .await
-                .map_err(|_| "read_failed")?;
-            if let Some(started) = observed(job, &page, message)? {
-                if client
-                    .queued(&job.thread)
-                    .await?
-                    .iter()
-                    .all(|q| q["clientUserMessageId"] != message)
-                {
-                    return Ok(started);
-                }
+            if let Some(started) = confirmed_start(client, job, message, 2).await? {
+                return Ok(started);
             }
             if tokio::time::Instant::now() >= deadline {
                 return Err("timeout");
@@ -715,6 +730,33 @@ impl Batch<'_> {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }
+}
+
+async fn confirmed_start(
+    client: &mut Client,
+    job: &Job,
+    message: &str,
+    limit: u32,
+) -> Result<Option<Job>, &'static str> {
+    let page = client
+        .call(
+            "thread/turns/list",
+            json!({"threadId":job.thread,"limit":limit,"sortDirection":"desc","itemsView":"summary","deferImages":true}),
+        )
+        .await
+        .map_err(|_| "read_failed")?;
+    let Some(started) = observed(job, &page, message)? else {
+        return Ok(None);
+    };
+    if client
+        .queued(&job.thread)
+        .await?
+        .iter()
+        .any(|q| q["clientUserMessageId"] == message)
+    {
+        return Ok(None);
+    }
+    Ok(Some(started))
 }
 
 trait Delivery: Send {
@@ -731,6 +773,18 @@ impl Delivery for Batch<'_> {
     }
 
     async fn dispatch(&mut self, job: &Job) -> Result<Job, &'static str> {
+        self.check_account()?;
+        let client = Client::connect_queue().await.map_err(|_| "queue_failed")?;
+        self.dispatch_with_client(job, client).await
+    }
+}
+
+impl Batch<'_> {
+    async fn dispatch_with_client(
+        &mut self,
+        job: &Job,
+        mut client: Client,
+    ) -> Result<Job, &'static str> {
         let s = self.scheduler;
         self.check_account()?;
         if s.0
@@ -741,7 +795,6 @@ impl Delivery for Batch<'_> {
         {
             return Err("duplicate");
         }
-        let mut client = Client::connect_queue().await.map_err(|_| "queue_failed")?;
         let identity = client
             .call("account/rateLimits/read", Value::Null)
             .await
@@ -749,19 +802,23 @@ impl Delivery for Batch<'_> {
         if identity["accountId"] != self.expected {
             return Err("unverified");
         }
-        check_latest(&mut client, job, self.options.auto_resume).await?;
+        check_latest(&mut client, job, self.trigger.verify_desktop()).await?;
         if !client.queued(&job.thread).await?.is_empty() {
             return Err("queue_busy");
         }
         self.check_account()?;
+        let message = uuid::Uuid::new_v4().to_string();
         {
             let mut map = s.0.lock().unwrap();
-            claim(&mut map, self.source, job)?;
-            save(&map).map_err(|_| "save_failed")?;
+            let mut updated = map.clone();
+            let scheduled_id =
+                matches!(self.trigger, Trigger::Scheduled { .. }).then_some(message.as_str());
+            claim(&mut updated, self.source, job, scheduled_id)?;
+            save(&updated).map_err(|_| "save_failed")?;
+            *map = updated;
         }
-        let message = uuid::Uuid::new_v4().to_string();
         let receipt = client
-            .enqueue(&job.thread, &message, &self.options.resume_prompt)
+            .enqueue(&job.thread, &message, self.trigger.prompt())
             .await;
         let queued_id = match receipt {
             Ok(id) => id,
@@ -771,7 +828,10 @@ impl Delivery for Batch<'_> {
             }
             Err(reason) => return Err(reason),
         };
-        report(s, self.source, job, "submitted");
+        match self.trigger {
+            Trigger::Switch { .. } => report(s, self.source, job, "submitted"),
+            Trigger::Scheduled { .. } => scheduled::submitted(s, self.source),
+        }
         let result = match self.handoff(&mut client, job, &message, &queued_id).await {
             Ok(started) => started,
             Err(reason) => {
@@ -1027,7 +1087,10 @@ pub(super) async fn run(
             source: id,
             target: other,
             expected: &expected,
-            options: o,
+            trigger: Trigger::Switch {
+                auto: o.auto_resume,
+                prompt: &o.resume_prompt,
+            },
             opened: false,
         };
         let outcome = run_queue(&plan.jobs, &mut batch).await;
@@ -1690,13 +1753,13 @@ mod tests {
                 },
             );
         }
-        assert_eq!(claim(&mut map, "first", &job), Ok(()));
+        assert_eq!(claim(&mut map, "first", &job, None), Ok(()));
         let mut reloaded: Timers =
             serde_json::from_str(&serde_json::to_string(&map).unwrap()).unwrap();
-        assert_eq!(claim(&mut reloaded, "second", &job), Err("duplicate"));
+        assert_eq!(claim(&mut reloaded, "second", &job, None), Err("duplicate"));
         let mut new_job = job;
         new_job.turn = "new".into();
-        assert_eq!(claim(&mut reloaded, "second", &new_job), Ok(()));
+        assert_eq!(claim(&mut reloaded, "second", &new_job, None), Ok(()));
     }
 
     #[test]

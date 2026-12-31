@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Send scheduled thread messages through the same Codex Desktop queue and start checks as switch recovery. Review existing instructions before upgrading. The selected thread’s permissions may allow file changes.
+- Add **Send once** for selected threads, including batch settings. Once the task starts, the account returns to a temporary background `hi` on future quota resets. The separate switch follow-up is unchanged.
+- Keep the last scheduled thread result separate from switch history. Collapse the switch and recovery panel by default while keeping its status and refresh action visible.
+
 ## AutoHi 4.0.66 · AutoHi.2 · Windows x64
 
 - Recover recent quota failures missed by the first desktop scan. Read the paired local Codex state and turn indexes in read-only mode and recheck eligible failures before restarting.

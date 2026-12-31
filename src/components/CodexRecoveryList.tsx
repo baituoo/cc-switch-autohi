@@ -12,6 +12,7 @@ export type Recovery = {
 const recoveryTones: Record<string, string> = {
   queued: "text-fg-2",
   checking: "text-action-text",
+  waiting_idle: "text-fg-2",
   submitting: "text-action-text",
   submitted: "text-action-text",
   running: "text-success-text",

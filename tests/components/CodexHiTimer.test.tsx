@@ -48,6 +48,7 @@ const defaults = {
   model: "",
   effort: "",
   conversation: "",
+  send_once: false,
   rotate: false,
   restart: false,
   proceed: false,
@@ -237,12 +238,12 @@ it("does not restart a removed account's polling if its request finishes late", 
   }
 });
 
-it("selects a desktop thread and resets effort when changing models", async () => {
+it("keeps model and effort selection for temporary messages", async () => {
   const user = await open();
   expect(screen.getByRole("option", { name: "model-a" })).toBeInTheDocument();
-  const [thread, model, effort] = screen.getAllByRole("combobox");
+  const [, model, effort] = screen.getAllByRole("combobox");
   expect(effort).toBeDisabled();
-  await user.selectOptions(thread, a);
+  expect(screen.queryByRole("switch", { name: "仅发送一次" })).toBeNull();
   await user.selectOptions(model, "model-a");
   await user.selectOptions(effort, "high");
   await user.selectOptions(model, "model-b");
@@ -256,12 +257,165 @@ it("selects a desktop thread and resets effort when changing models", async () =
     options: {
       ...defaults,
       enabled: true,
-      conversation: a,
+      conversation: "",
       model: "model-b",
       effort: "medium",
     },
   });
 });
+it("saves one scheduled desktop message without touching the switch follow-up", async () => {
+  const user = await open();
+  await user.selectOptions(screen.getAllByRole("combobox")[0], a);
+  expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  expect(screen.getByText(zh.codexAutomation.threadHint)).toHaveTextContent(
+    /Codex 桌面端.*模型、思考强度和权限/,
+  );
+  const once = screen.getByRole("switch", { name: "仅发送一次" });
+  expect(once).not.toBeChecked();
+  expect(once).toHaveAccessibleDescription(/启动后.*下一轮.*hi/);
+  await user.click(once);
+  await user.click(screen.getByRole("switch", { name: /刷新/ }));
+  const prompt = screen.getByRole("textbox", { name: "发送内容" });
+  await user.clear(prompt);
+  await user.type(prompt, "自定义任务");
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: {
+      ...defaults,
+      enabled: true,
+      conversation: a,
+      send_once: true,
+      prompt: "自定义任务",
+    },
+  });
+});
+
+it("does not require an old CLI model or force one-shot mode for saved desktop targets", async () => {
+  const options = {
+    ...defaults,
+    enabled: true,
+    conversation: a,
+    model: "missing",
+    effort: "obsolete",
+  };
+  const user = await open(() => ({ options, send_revision: 4 }));
+  expect(invoke.mock.calls.some(([cmd]) => cmd === "codex_timer_models")).toBe(
+    false,
+  );
+  expect(screen.getByRole("switch", { name: "仅发送一次" })).not.toBeChecked();
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options,
+    expected: { account: "one", revision: 4 },
+  });
+});
+
+it("clears one-shot mode and replaces its instruction when returning to temporary hi", async () => {
+  const options = {
+    ...defaults,
+    enabled: true,
+    conversation: a,
+    send_once: true,
+    prompt: "做任务",
+  };
+  const user = await open(() => ({ options }));
+  await user.selectOptions(screen.getByRole("combobox"), "");
+  expect(screen.queryByRole("switch", { name: "仅发送一次" })).toBeNull();
+  expect(
+    await screen.findByRole("option", { name: "model-a" }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "发送内容" })).toHaveValue("hi");
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: { ...defaults, enabled: true },
+  });
+});
+
+it("previews and applies one-shot desktop settings only to selected accounts", async () => {
+  const options = {
+    ...defaults,
+    enabled: true,
+    conversation: a,
+    send_once: true,
+    model: "old-cli-model",
+    prompt: "执行一次",
+  };
+  const user = await open(() => ({ options }));
+  await user.click(screen.getByText("批量应用"));
+  const preview = screen.getByRole("region", { name: "覆盖预览" });
+  expect(preview).toHaveTextContent("仅发送一次");
+  expect(preview).toHaveTextContent("沿用桌面会话设置");
+  expect(preview).not.toHaveTextContent("old-cli-model");
+  await user.click(screen.getByRole("checkbox", { name: "second" }));
+  await user.click(screen.getByText("应用到 1 个账号"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer_batch", {
+    accountIds: ["two"],
+    scope: "send",
+    options: {
+      enabled: true,
+      conversation: a,
+      send_once: true,
+      model: "old-cli-model",
+      effort: "",
+      prompt: "执行一次",
+    },
+  });
+});
+
+it("shows separate desktop delivery evidence and refreshes a consumed one-shot without losing switch edits", async () => {
+  const before = {
+    ...defaults,
+    enabled: true,
+    conversation: a,
+    send_once: true,
+    prompt: "做任务",
+  };
+  let done = false;
+  const user = await open(() => ({
+    options: done ? { ...defaults, enabled: true } : before,
+    send_revision: done ? 1 : 0,
+    scheduled: {
+      thread_id: a,
+      state: done ? "running" : "submitted",
+      at: 1765485555,
+      submitted: true,
+      started: done,
+    },
+    recovery: [{ thread_id: b, state: "aborted", at: 1765485554 }],
+  }));
+  expect(
+    screen.getByRole("region", { name: zh.codexAutomation.lastScheduled }),
+  ).toHaveTextContent(zh.codexAutomation.recovery.submitted);
+  expect(screen.queryByText(zh.codexAutomation.recovery.aborted)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "切号与恢复" }));
+  await user.click(screen.getByRole("switch", { name: /参与/ }));
+  done = true;
+  await user.click(screen.getByRole("button", { name: "定时发送" }));
+  await waitFor(
+    () =>
+      expect(screen.getByRole("textbox", { name: "发送内容" })).toHaveValue(
+        "hi",
+      ),
+    { timeout: 5000 },
+  );
+  expect(screen.queryByRole("switch", { name: "仅发送一次" })).toBeNull();
+  expect(
+    screen.getByRole("region", { name: zh.codexAutomation.lastScheduled }),
+  ).toHaveTextContent(zh.codexAutomation.recovery.running);
+  expect(
+    await screen.findByRole("option", { name: "model-a" }),
+  ).toBeInTheDocument();
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    expected: { account: "one", revision: 1 },
+    options: { ...defaults, enabled: true, rotate: true },
+  });
+}, 10000);
+
 it("requires a specific recovery target and permits rotation without auto hi", async () => {
   const user = await open();
   await user.click(screen.getByRole("button", { name: "切号与恢复" }));
@@ -323,6 +477,7 @@ it("copies only send options to selected rows and refreshes them immediately", a
       model: "",
       effort: "",
       conversation: "",
+      send_once: false,
     },
   });
   expect(screen.getByRole("button", { name: /first/ })).toHaveTextContent(
@@ -380,6 +535,7 @@ it("does not validate or copy incomplete restart options for send-only batches",
       model: "",
       effort: "",
       conversation: "",
+      send_once: false,
     },
   });
 });

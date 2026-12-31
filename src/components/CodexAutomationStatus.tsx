@@ -2,6 +2,12 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { ChevronRight } from "lucide-react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { durationStr } from "@/components/quota/quotaRules";
 import type { AutomationAccount } from "./CodexTimerBatch";
@@ -210,16 +216,39 @@ export function CodexAutomationStatus({
   const target = data?.target;
   const live = data?.batches.some((batch) => batch.live);
   return (
-    <section
+    <Collapsible
+      defaultOpen={false}
+      role="region"
       aria-label={title}
-      className="codex-status grid min-w-0 gap-2.5 rounded-[8px] bg-subtle px-3.5 py-3 text-fg-1 [container-type:inline-size]"
+      className="codex-status group/status grid min-w-0 gap-2.5 rounded-[8px] bg-subtle px-3.5 py-3 text-fg-1 [container-type:inline-size]"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h3 className="text-strong font-semibold">{title}</h3>
+        <h3 className="min-w-0 grow text-strong font-semibold">
+          <CollapsibleTrigger
+            type="button"
+            className="flex w-full items-center gap-1.5 rounded-control text-start focus-visible:outline focus-visible:outline-2"
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 shrink-0 text-fg-2 transition-transform group-data-[state=open]/status:rotate-90 motion-reduce:transition-none"
+            />
+            {title}
+          </CollapsibleTrigger>
+        </h3>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-caption">
-          {data && !live && (
-            <span className="text-fg-3">
-              {t("codexAutomation.overview.empty")}
+          {data && (
+            <span
+              className={
+                live
+                  ? "text-action-text group-data-[state=open]/status:hidden"
+                  : "text-fg-3"
+              }
+            >
+              {t(
+                live
+                  ? "codexAutomation.overview.active"
+                  : "codexAutomation.overview.empty",
+              )}
             </span>
           )}
           <button
@@ -243,7 +272,7 @@ export function CodexAutomationStatus({
         </p>
       )}
       {data && (
-        <>
+        <CollapsibleContent className="grid min-w-0 gap-2.5 data-[state=closed]:hidden">
           <dl className="codex-status-accounts grid min-w-0 gap-x-5 gap-y-2">
             <div className="min-w-0">
               <dt className="text-caption text-fg-2">
@@ -307,8 +336,8 @@ export function CodexAutomationStatus({
           {data.batches.map((batch) => (
             <BatchResult key={batch.source} batch={batch} name={name} />
           ))}
-        </>
+        </CollapsibleContent>
       )}
-    </section>
+    </Collapsible>
   );
 }

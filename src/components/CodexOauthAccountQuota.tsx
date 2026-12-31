@@ -42,6 +42,7 @@ export type CodexAutomationOptions = {
   enabled: boolean;
   prompt: string;
   conversation: string;
+  send_once: boolean;
   model: string;
   effort: string;
   rotate: boolean;
@@ -60,6 +61,8 @@ type Timer = {
   wait_wake_at?: number;
   sessions_enabled?: boolean;
   recovery?: Recovery[];
+  scheduled?: Recovery;
+  send_revision?: number;
 };
 const resumePromptLimit = 2000;
 // This is message content shared with the Rust scheduler, independent of UI language.
@@ -67,10 +70,17 @@ const defaultResumePrompt = "继续";
 // Apply successful batch replies to mounted rows before the next timer poll.
 const timerListeners = new Set<(updates: Record<string, Timer>) => void>();
 
+function sendOptions(o: CodexAutomationOptions) {
+  const { enabled, prompt, conversation, send_once = false, model, effort } = o;
+  return { enabled, prompt, conversation, send_once, model, effort };
+}
+
 function scopedOptions(o: CodexAutomationOptions, scope: BatchScope) {
-  const { enabled, prompt, conversation, model, effort, ...switchSettings } = o;
-  if (scope === "switch") return switchSettings;
-  if (scope === "send") return { enabled, prompt, conversation, model, effort };
+  if (scope === "send") return sendOptions(o);
+  if (scope === "switch") {
+    const { rotate, restart, resume, proceed, auto_resume, resume_prompt } = o;
+    return { rotate, restart, resume, proceed, auto_resume, resume_prompt };
+  }
   return o;
 }
 
@@ -141,6 +151,7 @@ function HiToggle({
   const [timer, setTimer] = React.useState<Timer>();
   const sessionsEnabled = timer?.sessions_enabled !== false;
   const [draft, setDraft] = React.useState<CodexAutomationOptions>();
+  const [original, setOriginal] = React.useState<Timer>();
   const [batch, setBatch] = React.useState(false);
   const [threads, setThreads] = React.useState<Thread[]>([]);
   const [models, setModels] = React.useState<Model[]>([]);
@@ -150,7 +161,10 @@ function HiToggle({
   const [loading, setLoading] = React.useState(false);
   const [readFailed, setReadFailed] = React.useState(false);
   const editing = !!draft;
-  const tracking = editing && !batch && panel === "switch";
+  const tracking =
+    editing &&
+    !batch &&
+    (panel === "switch" || !!draft?.conversation || !!timer?.scheduled);
   const recoveryChoice = React.useId();
   const revision = React.useRef(0);
   const loadId = React.useRef(0);
@@ -199,45 +213,72 @@ function HiToggle({
       revision.current++;
     };
   }, [accountId, editing, tracking]);
-  const loadChoices = async () => {
-    const n = ++loadId.current;
-    setMessage("");
-    setThreads([]);
-    setModels([]);
-    setLoading(true);
-    setWarnings([]);
-    const result = await Promise.allSettled([
-      invoke<Model[]>("codex_timer_models", { accountId }),
-      sessionsEnabled
-        ? invoke<Thread[]>("codex_timer_threads")
-        : Promise.resolve<Thread[]>([]),
-    ]);
-    if (loadId.current !== n) return;
-    const [modelResult, threadResult] = result;
-    setModels(modelResult.status === "fulfilled" ? modelResult.value : []);
-    setThreads(threadResult.status === "fulfilled" ? threadResult.value : []);
-    setWarnings([
-      ...(modelResult.status === "rejected"
-        ? ["codexAutomation.modelsFailed"]
-        : []),
-      ...(threadResult.status === "rejected"
-        ? ["codexAutomation.threadsFailed"]
-        : []),
-    ]);
-    setLoading(false);
-  };
+  const loadChoices = React.useCallback(
+    async (includeModels: boolean) => {
+      const n = ++loadId.current;
+      setMessage("");
+      setThreads([]);
+      setModels([]);
+      setLoading(true);
+      setWarnings([]);
+      const result = await Promise.allSettled([
+        includeModels
+          ? invoke<Model[]>("codex_timer_models", { accountId })
+          : Promise.resolve<Model[]>([]),
+        sessionsEnabled
+          ? invoke<Thread[]>("codex_timer_threads")
+          : Promise.resolve<Thread[]>([]),
+      ]);
+      if (loadId.current !== n) return;
+      const [modelResult, threadResult] = result;
+      setModels(modelResult.status === "fulfilled" ? modelResult.value : []);
+      setThreads(threadResult.status === "fulfilled" ? threadResult.value : []);
+      setWarnings([
+        ...(modelResult.status === "rejected"
+          ? ["codexAutomation.modelsFailed"]
+          : []),
+        ...(threadResult.status === "rejected"
+          ? ["codexAutomation.threadsFailed"]
+          : []),
+      ]);
+      setLoading(false);
+    },
+    [accountId, sessionsEnabled],
+  );
+  // A one-shot can finish while its dialog is open. Update untouched send
+  // fields without discarding edits to the separate recovery settings.
+  React.useEffect(() => {
+    if (
+      !batch &&
+      draft &&
+      original &&
+      timer &&
+      original.send_revision !== timer.send_revision &&
+      JSON.stringify(sendOptions(original.options)) ===
+        JSON.stringify(sendOptions(draft))
+    ) {
+      setDraft({ ...draft, ...sendOptions(timer.options) });
+      setOriginal(timer);
+      if (!timer.options.conversation) void loadChoices(true);
+    }
+  }, [batch, draft, original, timer, loadChoices]);
+  const visibleWarnings = warnings.filter(
+    (key) => key !== "codexAutomation.modelsFailed" || !draft?.conversation,
+  );
   const close = () => {
     if (saving) return;
     loadId.current++;
     setMessage("");
     setBatch(false);
     setDraft(undefined);
+    setOriginal(undefined);
   };
   const levels = models.find((m) => m.id === draft?.model)?.levels ?? [];
   const save = async (scope: BatchScope = "all", targets?: string[]) => {
     if (!draft || saving || (batch && !targets?.length)) return;
     const o = {
       ...draft,
+      send_once: !!draft.conversation && draft.send_once,
       prompt: draft.prompt.trim() || "hi",
       resume_prompt: draft.resume_prompt.trim(),
       restart: draft.rotate && draft.restart,
@@ -272,6 +313,7 @@ function HiToggle({
     if (
       scope !== "switch" &&
       o.enabled &&
+      !o.conversation &&
       o.model &&
       (!models.some((m) => m.id === o.model) ||
         (o.effort && !levels.includes(o.effort)))
@@ -294,6 +336,10 @@ function HiToggle({
       setMessage(t("codexAutomation.chooseThread"));
       return;
     }
+    const guard =
+      scope !== "switch" && original?.send_revision !== undefined
+        ? { expected: { account: accountId, revision: original.send_revision } }
+        : {};
     setSaving(true);
     try {
       if (targets) {
@@ -303,6 +349,7 @@ function HiToggle({
             accountIds: targets,
             options: scopedOptions(o, scope),
             scope,
+            ...guard,
           },
         );
         timerListeners.forEach((notify) => notify(updates));
@@ -311,12 +358,14 @@ function HiToggle({
         const next = await invoke<Timer>("codex_hi_timer", {
           accountId,
           options: o,
+          ...guard,
         });
         setTimer(next);
       }
       window.dispatchEvent(new Event("codex-automation-updated"));
       setBatch(false);
       setDraft(undefined);
+      setOriginal(undefined);
       setMessage("");
     } catch (e) {
       setMessage(String(e));
@@ -335,7 +384,19 @@ function HiToggle({
         className={field}
         disabled={loading || (!sessionsEnabled && !draft?.[key])}
         value={draft?.[key]}
-        onChange={(e) => change({ [key]: e.target.value })}
+        onChange={(e) => {
+          const value = e.target.value;
+          if (key === "conversation" && !value) {
+            change({
+              conversation: "",
+              send_once: false,
+              ...(draft?.send_once ? { prompt: "hi" } : {}),
+            });
+            if (!models.length) void loadChoices(true);
+          } else {
+            change({ [key]: value });
+          }
+        }}
       >
         <option value="">
           {loading
@@ -401,7 +462,7 @@ function HiToggle({
     : "";
   const summary = readFailed
     ? t("codexAutomation.readFailed")
-    : wakeAt !== undefined
+    : wakeAt !== undefined || timer?.status === "waiting_idle"
       ? t("codexAutomation.waiting")
       : timer?.status === "quota_failed"
         ? t("quota.failed")
@@ -438,12 +499,14 @@ function HiToggle({
                 ? "switch"
                 : "send",
             );
+            setOriginal(timer);
             setDraft({
               ...timer.options,
+              send_once: timer.options.send_once ?? false,
               auto_resume: timer.options.auto_resume ?? false,
               resume_prompt: timer.options.resume_prompt || defaultResumePrompt,
             });
-            void loadChoices();
+            void loadChoices(!timer.options.conversation);
           }
         }}
       >
@@ -571,20 +634,20 @@ function HiToggle({
                     {t("codexAutomation.sessionsDisabled")}
                   </p>
                 )}
-                {warnings.length > 0 && (
+                {visibleWarnings.length > 0 && (
                   <div
                     role="status"
                     className="mt-4 flex items-center justify-between gap-3 rounded-control bg-warning-soft px-3 py-2 text-caption text-warning-text"
                   >
                     <div>
-                      {warnings.map((w) => (
+                      {visibleWarnings.map((w) => (
                         <p key={w}>{t(w)}</p>
                       ))}
                     </div>
                     <Button
                       variant="neutral"
                       size="compact"
-                      onClick={() => void loadChoices()}
+                      onClick={() => void loadChoices(!draft.conversation)}
                     >
                       {t("common.retry")}
                     </Button>
@@ -601,64 +664,75 @@ function HiToggle({
                     />
                     <div className="grid min-w-0 gap-3">
                       {pickThread(t("codexAutomation.sendTo"), "conversation")}
-                      {draft.conversation && (
-                        <p className="-mt-1.5 text-caption text-fg-3">
-                          {t("codexAutomation.threadHint")}
-                        </p>
-                      )}
-                      <div className="grid min-w-0 gap-3 min-[480px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                        <label className={fieldLabel}>
-                          {t("codexAutomation.model")}
-                          <select
-                            className={field}
-                            disabled={loading}
-                            value={draft.model}
-                            onChange={(e) =>
-                              change({ model: e.target.value, effort: "" })
-                            }
-                          >
-                            <option value="">
-                              {loading
-                                ? t("codexAutomation.loadingModels")
-                                : t("codexAutomation.autoModel")}
-                            </option>
-                            {draft.model &&
-                              !models.some((m) => m.id === draft.model) && (
-                                <option value={draft.model}>
-                                  {t("codexAutomation.missingModel")}
-                                </option>
-                              )}
-                            {models.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.id}
+                      {draft.conversation ? (
+                        <div className="space-y-2.5 rounded-panel bg-sidebar px-4 py-3">
+                          <SettingSwitch
+                            title={t("codexAutomation.sendOnce")}
+                            checked={draft.send_once}
+                            onChange={(send_once) => change({ send_once })}
+                            hint={t("codexAutomation.sendOnceHint")}
+                          />
+                          <p className="border-t border-border pt-2 text-caption leading-relaxed text-fg-2">
+                            {t("codexAutomation.threadHint")}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="grid min-w-0 gap-3 min-[480px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                          <label className={fieldLabel}>
+                            {t("codexAutomation.model")}
+                            <select
+                              className={field}
+                              disabled={loading}
+                              value={draft.model}
+                              onChange={(e) =>
+                                change({ model: e.target.value, effort: "" })
+                              }
+                            >
+                              <option value="">
+                                {loading
+                                  ? t("codexAutomation.loadingModels")
+                                  : t("codexAutomation.autoModel")}
                               </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className={fieldLabel}>
-                          {t("codexAutomation.reasoning")}
-                          <select
-                            className={field}
-                            disabled={!levels.length}
-                            value={draft.effort}
-                            onChange={(e) => change({ effort: e.target.value })}
-                          >
-                            <option value="">
-                              {t("codexAutomation.useDefaultEffort")}
-                            </option>
-                            {levels.map((level) => {
-                              const name = effortName(level);
-                              return (
-                                <option key={level} value={level}>
-                                  {name.toLowerCase() === level.toLowerCase()
-                                    ? name
-                                    : `${name} · ${level}`}
+                              {draft.model &&
+                                !models.some((m) => m.id === draft.model) && (
+                                  <option value={draft.model}>
+                                    {t("codexAutomation.missingModel")}
+                                  </option>
+                                )}
+                              {models.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.id}
                                 </option>
-                              );
-                            })}
-                          </select>
-                        </label>
-                      </div>
+                              ))}
+                            </select>
+                          </label>
+                          <label className={fieldLabel}>
+                            {t("codexAutomation.reasoning")}
+                            <select
+                              className={field}
+                              disabled={!levels.length}
+                              value={draft.effort}
+                              onChange={(e) =>
+                                change({ effort: e.target.value })
+                              }
+                            >
+                              <option value="">
+                                {t("codexAutomation.useDefaultEffort")}
+                              </option>
+                              {levels.map((level) => {
+                                const name = effortName(level);
+                                return (
+                                  <option key={level} value={level}>
+                                    {name.toLowerCase() === level.toLowerCase()
+                                      ? name
+                                      : `${name} · ${level}`}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </label>
+                        </div>
+                      )}
                       <label className={fieldLabel}>
                         {t("codexAutomation.message")}
                         <Textarea
@@ -670,6 +744,13 @@ function HiToggle({
                         />
                       </label>
                     </div>
+                    {sessionsEnabled && timer?.scheduled && (
+                      <RecoveryList
+                        heading={t("codexAutomation.lastScheduled")}
+                        results={[timer.scheduled]}
+                        threads={threads}
+                      />
+                    )}
                   </section>
                 ) : (
                   <section className="space-y-3 py-4">

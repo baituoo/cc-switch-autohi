@@ -10,7 +10,7 @@ AutoHi ist ein inoffizieller Fork von [CC Switch v4.0.66](https://github.com/far
 
 ## Funktionen
 
-- Legen Sie für jedes Konto fest, welche Nachricht (z. B. `hi`) nach dem Zurücksetzen des Kontingents gesendet wird. Sie können Modell, Denkaufwand und einen Chat in der Codex-Desktop-App auswählen und die Einstellungen für mehrere Konten gleichzeitig übernehmen.
+- Richten Sie Nachrichten nach der Kontingentzurücksetzung für ein oder mehrere Konten ein. Für temporäre Nachrichten können Sie Modell und Denkaufwand wählen. Ausgewählte Chats verwenden die Einstellungen und Berechtigungen von Codex Desktop. Mit „Nur einmal senden“ wird nach dem Start der Aufgabe bei künftigen Zurücksetzungen wieder `hi` im Hintergrund gesendet.
 - Wenn das Kontingent erschöpft ist, kann AutoHi das Konto wechseln und die Codex-Desktop-App neu starten. Bei aktivierter Wiederaufnahme setzt die App Chats, die wegen des Nutzungslimits unterbrochen wurden, nacheinander fort. Die voreingestellte Nachricht `继续` lässt sich ändern.
 - Bevorzugt wird das größte verbleibende 5-Stunden-Kontingent, bei Gleichstand der frühere Reset. Das Autorisierungszentrum zeigt das aktuelle Direktkonto, das Ziel, die Warteschlange und Fehlerursachen.
 

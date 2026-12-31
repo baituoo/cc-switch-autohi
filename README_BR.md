@@ -10,7 +10,7 @@ O AutoHi é uma versão não oficial do [CC Switch v4.0.66](https://github.com/f
 
 ## Recursos
 
-- Configure uma mensagem por conta para quando a cota de cinco horas for renovada. A mensagem inicial é `hi`. Escolha o modelo, o nível de raciocínio e, se quiser, uma conversa. É possível aplicar as configurações a várias contas de uma vez.
+- Configure uma mensagem por conta após a renovação da cota, inclusive em lote. Mensagens temporárias permitem escolher o modelo e o esforço de raciocínio. Conversas selecionadas usam as configurações e permissões do Codex Desktop. Ative “Enviar uma vez” para voltar ao `hi` em segundo plano nas próximas renovações após o início da tarefa.
 - Quando a conta atual atingir um dos limites, o AutoHi poderá mudar para outra conta participante com cota disponível nas duas janelas. Tem prioridade quem tem mais cota de cinco horas. Em caso de empate, vence a renovação mais próxima.
 - Acompanhe a conta atual, a próxima conta, a fila de retomada e os motivos de falha na central de autorização. Para contas com o mesmo e-mail, o AutoHi mostra o nome do espaço de trabalho quando disponível.
 - Após a troca, o AutoHi pode aguardar o fim das tarefas, reiniciar o perfil padrão do Codex e retomar as conversas interrompidas por falta de cota. A instrução padrão é `继续` e pode ser alterada. A retomada automática usa apenas o Codex para desktop.
@@ -25,7 +25,7 @@ O AutoHi é uma versão não oficial do [CC Switch v4.0.66](https://github.com/f
 
 O AutoHi, a versão portátil e o CC Switch original usam a mesma pasta de dados. Evite executar mais de uma cópia por vez. As configurações de automação existentes podem continuar ativas após a atualização.
 
-Mensagens automáticas consomem cota. Uma mensagem temporária pode ser enviada por uma conta em segundo plano. Mensagens agendadas para uma conversa específica usam a CLI em modo somente leitura e podem ocupar a conversa.
+Mensagens automáticas consomem cota. Uma mensagem temporária pode ser enviada por uma conta em segundo plano. Para enviar uma mensagem a uma conversa específica, o Codex Desktop deve estar conectado à conta correspondente. Revise as instruções antes da atualização, pois a tarefa pode alterar arquivos.
 
 A retomada após a troca pode enviar o contexto anterior à nova conta. O Codex para desktop usa as permissões e as ferramentas da conversa e pode alterar arquivos. Use apenas contas e projetos autorizados e confira as regras de compartilhamento de dados.
 

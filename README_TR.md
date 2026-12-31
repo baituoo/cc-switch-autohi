@@ -10,7 +10,7 @@ AutoHi, [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66
 
 ## Özellikler
 
-- Kota yenilendiğinde gönderilecek mesajı (örneğin `hi`) her hesap için ayrı ayrı belirleyebilir veya aynı ayarları birden fazla hesaba uygulayabilirsiniz. Modeli, akıl yürütme düzeyini ve Codex masaüstü uygulamasındaki sohbeti seçebilirsiniz.
+- Kota yenilendiğinde gönderilecek mesajı tek tek veya toplu olarak ayarlayın. Geçici mesajlar için modeli ve akıl yürütme düzeyini seçebilirsiniz. Seçili sohbetler Codex masaüstü uygulamasının ayarlarını ve izinlerini kullanır. “Yalnızca bir kez gönder” açıksa görev başladıktan sonraki yenilemelerde arka planda `hi` gönderilir.
 - Kota tükendiğinde AutoHi otomatik olarak hesap değiştirebilir ve Codex masaüstü uygulamasını yeniden başlatabilir. Sohbetleri sürdürme seçeneğini açarsanız kota nedeniyle kesintiye uğrayan sohbetler sırayla devam eder. Varsayılan devam mesajını (`继续`) değiştirebilirsiniz.
 - Beş saatlik kotası en fazla kalan hesap seçilir. Eşitlikte daha erken sıfırlanan hesap tercih edilir. Yetkilendirme merkezinde mevcut doğrudan bağlantı hesabını, geçiş hedefini, kurtarma kuyruğunu ve hata nedenlerini görebilirsiniz.
 
