@@ -48,6 +48,12 @@ pub struct Timer {
     scheduled_guard: Option<recovery::scheduled::Guard>,
     send_revision: u32,
     recovery: Vec<recovery::Report>,
+    // A confirmed interruption is distinct from an attempted delivery. These
+    // fields never leave the private timer store, including in the UI DTO.
+    #[serde(skip_serializing_if = "recovery::backlog::Pending::is_empty")]
+    deferred: recovery::backlog::Pending,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    watching: BTreeMap<String, String>,
     // Belongs to last_event, including when this account is now on standby.
     #[serde(skip_serializing_if = "Option::is_none")]
     switch_target: Option<String>,
@@ -79,8 +85,7 @@ impl Timer {
     fn record_selection(&mut self) {
         if let Some(PendingSwitch::Selected(target)) = self.pending.take() {
             self.switch_target = Some(target.account);
-            self.recovery.clear();
-            self.recovery_titles.clear();
+            recovery::monitor::keep_running(self);
         }
     }
 }
@@ -137,6 +142,8 @@ fn normalize(t: &mut Timer, from_disk: bool) {
     }
     if from_disk {
         recovery::scheduled::on_load(t);
+        recovery::backlog::on_load(t);
+        recovery::monitor::on_load(t);
     }
     if t.options.prompt.is_empty() {
         t.options.prompt = "hi".into()
@@ -190,6 +197,7 @@ fn view(timer: &Timer) -> Timer {
     let mut result = timer.clone();
     normalize(&mut result, false);
     result.sessions_enabled = Some(sessions_enabled());
+    recovery::present(&mut result, sessions_enabled());
     result.attempted.clear();
     result.scheduled_guard = None;
     if result.sessions_enabled == Some(false) {
@@ -268,6 +276,9 @@ fn apply_settings(
             } else {
                 o.resume_prompt.trim().to_owned()
             };
+            if !recovery::backlog::enabled(dest) {
+                recovery::backlog::cancel_all(t);
+            }
         }
         t.next = 0;
         t.status.clear();
@@ -384,12 +395,26 @@ pub async fn codex_hi_timer_batch(
 }
 
 pub fn start_hi_timers(manager: Arc<CodexOAuthManager>, app: tauri::AppHandle) -> Arc<Scheduler> {
+    let version = serde_json::from_str::<serde_json::Value>(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../autohi-release.json"
+    )))
+    .ok();
+    let revision = version
+        .as_ref()
+        .and_then(|v| v["label"].as_str())
+        .unwrap_or("AutoHi");
+    log::info!(
+        "Codex automation: started {} + {revision}",
+        env!("CARGO_PKG_VERSION")
+    );
     let timers = Arc::new(Scheduler(
         Mutex::new(load()),
         tokio::sync::Mutex::new(()),
         app,
     ));
     let state = timers.clone();
+    recovery::monitor::start(timers.clone());
     tauri::async_runtime::spawn(async move {
         loop {
             // Preserve all deadlines while Codex is disabled or setup is pending.
@@ -496,6 +521,11 @@ fn is_recovery_event(event: &str) -> bool {
             | "no_match"
             | "scan_failed"
             | "batch_done"
+            | "monitoring"
+            | "quota_again"
+            | "delivery_failed"
+            | "task_failed"
+            | "skipped"
             | "partial"
             | "recovery_aborted"
     )
@@ -576,8 +606,16 @@ async fn rotate(
     };
     let target = match rotation::select(s, m, cards).await {
         Ok(target) => target,
-        Err(rotation::Miss::Unavailable) => return Ok(("quota_unavailable", 90)),
-        Err(rotation::Miss::NoCandidates | rotation::Miss::Exhausted) => return Ok(("none", 90)),
+        Err(miss) => {
+            // Scan while the failure is fresh, even if no replacement can
+            // be selected for hours. A missing quota is never permission to send.
+            let waiting = recovery::backlog::hold(s, id, o).await?;
+            return Ok(match miss {
+                rotation::Miss::Unavailable => ("quota_unavailable", 90),
+                _ if waiting => ("waiting_quota", 90),
+                _ => ("none", 90),
+            });
+        }
     };
     s.0.lock().unwrap().get_mut(id).ok_or(())?.pending =
         Some(PendingSwitch::Selected(target.clone()));
@@ -590,6 +628,9 @@ async fn rotate(
     } else {
         None
     };
+    if let Some(snapshot) = plan.as_mut().filter(|_| recovery::backlog::enabled(o)) {
+        recovery::backlog::include(s, id, snapshot).await?;
+    }
     let Some(fresh) = rotation::query(s, m, id).await else {
         return Ok(("recheck_failed", 60));
     };
@@ -652,6 +693,9 @@ async fn check(s: &Scheduler, m: &CodexOAuthManager, id: &str) -> Result<(&'stat
         }
         result
     };
+    if let Some(result) = recovery::backlog::retry(s, m, id, &o, quota).await? {
+        return Ok(result);
+    }
     if quota.exhausted() {
         if o.rotate {
             return rotate(s, m, id, &o).await;

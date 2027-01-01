@@ -156,9 +156,7 @@ it("uses the active language for automation, recovery and batch settings without
   expect(
     screen.getByLabelText("Automation settings for first"),
   ).toHaveTextContent("Auto-switch");
-  expect(
-    screen.getByText("Some threads did not resume. Check the results below."),
-  ).toBeVisible();
+  expect(screen.getByText(en.codexAutomation.event.partial)).toBeVisible();
   expect(
     screen.getByRole("region", { name: "Latest recovery" }),
   ).toHaveTextContent("Message already queued. Skipped.");

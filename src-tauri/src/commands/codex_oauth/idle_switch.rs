@@ -39,9 +39,10 @@ fn select(
     {
         return Err(BLOCKED);
     }
-    if timers
-        .values()
-        .any(|t| matches!(t.status.as_str(), "restoring" | "recovering"))
+    if !source.deferred.is_empty()
+        || timers
+            .values()
+            .any(|t| matches!(t.status.as_str(), "restoring" | "recovering"))
     {
         return Err(BUSY);
     }

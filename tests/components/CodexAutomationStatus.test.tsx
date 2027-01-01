@@ -288,3 +288,79 @@ it("handles read errors with a local retry and hides the panel when Codex is dis
     ["codex_automation_status"],
   ]);
 });
+
+it.each([
+  ["waiting_quota", "waiting_quota"],
+  ["waiting_verify", "waiting_verify"],
+  ["monitoring", "monitor_unknown"],
+] as const)(
+  "shows %s on the collapsed panel and the exact task state on expansion",
+  async (event, state) => {
+    invoke.mockResolvedValue({
+      ...preview(),
+      batches: [
+        {
+          ...batch,
+          event,
+          target: null,
+          recovery: [{ thread_id: "thread-111111", state, at: 1800000000 }],
+        },
+      ],
+    });
+    renderPanel();
+    expect(
+      await screen.findByText(zh.codexAutomation.status[event]),
+    ).toBeVisible();
+    expect(screen.queryByText("修复导入流程")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: labels.title }));
+    expect(
+      await screen.findByText(zh.codexAutomation.event[event]),
+    ).toBeVisible();
+    const list = screen.getByRole("region", { name: labels.queue });
+    expect(list).toHaveTextContent(zh.codexAutomation.recovery[state]);
+    expect(list).toHaveTextContent("修复导入流程");
+    expect(
+      screen.queryByText(zh.codexAutomation.event.partial),
+    ).not.toBeInTheDocument();
+  },
+);
+
+it.each([
+  ["quota_again", "quota", true],
+  ["delivery_failed", "queue_failed", false],
+  ["task_failed", "turn_failed", true],
+  ["skipped", "changed", false],
+] as const)(
+  "separates %s from a generic partial result",
+  async (event, state, started) => {
+    invoke.mockResolvedValue({
+      ...preview(),
+      batches: [
+        {
+          ...batch,
+          event,
+          live: false,
+          recovery: [
+            {
+              thread_id: "thread-111111",
+              state,
+              at: 1800000000,
+              started,
+              submitted: started,
+            },
+          ],
+        },
+      ],
+    });
+    open();
+    expect(
+      await screen.findByText(zh.codexAutomation.event[event]),
+    ).toBeVisible();
+    const row = screen.getByRole("listitem");
+    expect(row).toHaveTextContent(zh.codexAutomation.recovery[state]);
+    if (!started) expect(row).not.toHaveTextContent(zh.codexAutomation.started);
+    expect(
+      screen.queryByText(zh.codexAutomation.event.partial),
+    ).not.toBeInTheDocument();
+  },
+);

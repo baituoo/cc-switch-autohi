@@ -31,7 +31,9 @@ fn batches(timers: &Timers, sessions: bool) -> Vec<BatchStatus> {
     let mut live = Vec::new();
     let mut latest = None;
     for (source, t) in timers {
-        if matches!(t.status.as_str(), "recovering" | "restoring") {
+        if matches!(t.status.as_str(), "recovering" | "restoring")
+            || (sessions && (!t.deferred.is_empty() || !t.watching.is_empty()))
+        {
             live.push((source, t, true));
         } else if t.last_at > 0
             && is_recovery_event(&t.last_event)
@@ -46,27 +48,27 @@ fn batches(timers: &Timers, sessions: bool) -> Vec<BatchStatus> {
         live.sort_by_key(|(_, t, _)| t.last_at);
     }
     live.into_iter()
-        .map(|(source, t, live)| BatchStatus {
-            source: source.clone(),
-            target: t.switch_target.clone(),
-            event: if live {
-                t.status.clone()
-            } else {
-                t.last_event.clone()
-            },
-            at: t.last_at,
-            live,
-            wait_wake_at: if live && sessions {
-                t.wait_wake_at
-            } else {
-                None
-            },
-            recovery: if sessions { t.recovery.clone() } else { vec![] },
-            titles: if sessions {
-                t.recovery_titles.clone()
-            } else {
-                BTreeMap::new()
-            },
+        .map(|(source, timer, live)| {
+            let mut t = timer.clone();
+            recovery::present(&mut t, sessions);
+            BatchStatus {
+                source: source.clone(),
+                target: t.switch_target.clone(),
+                event: if live {
+                    t.status.clone()
+                } else {
+                    t.last_event.clone()
+                },
+                at: t.last_at,
+                live,
+                wait_wake_at: if live && sessions {
+                    t.wait_wake_at
+                } else {
+                    None
+                },
+                recovery: t.recovery,
+                titles: t.recovery_titles,
+            }
         })
         .collect()
 }

@@ -10,6 +10,9 @@ export type Recovery = {
 };
 
 const recoveryTones: Record<string, string> = {
+  waiting_quota: "text-warning-text",
+  waiting_verify: "text-fg-2",
+  monitor_unknown: "text-warning-text",
   queued: "text-fg-2",
   checking: "text-action-text",
   waiting_idle: "text-fg-2",
@@ -40,7 +43,7 @@ const recoveryTones: Record<string, string> = {
   unconfirmed: "text-warning-text",
   interrupted: "text-warning-text",
   turn_failed: "text-danger-text",
-  quota: "text-danger-text",
+  quota: "text-warning-text",
   rate_limited: "text-warning-text",
   auth_failed: "text-danger-text",
   context_full: "text-danger-text",
@@ -85,7 +88,12 @@ export function RecoveryList({
       >
         {results.map(({ thread_id, state, at, submitted, started }) => {
           const name = threads.find((t) => t.id === thread_id)?.name;
-          const progress = ["submitted", "running", "completed"].includes(state)
+          const progress = [
+            "submitted",
+            "running",
+            "completed",
+            "quota",
+          ].includes(state)
             ? ""
             : [
                 submitted && t("codexAutomation.submitted"),

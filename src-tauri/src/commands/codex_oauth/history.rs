@@ -70,6 +70,28 @@ impl Index {
             .optional()
     }
 
+    // Read the exact successor we observed starting. A later manual turn
+    // must never be attributed to a previously submitted recovery message.
+    fn exact(&self, id: &str, turn: &str) -> rusqlite::Result<Option<Job>> {
+        self.history
+            .prepare_cached(
+                "SELECT status, completed_at,
+                    CASE WHEN json_valid(error_json)
+                      THEN json_extract(error_json, '$.codexErrorInfo') END
+                 FROM thread_turns WHERE thread_id=?1 AND turn_id=?2",
+            )?
+            .query_row(params![id, turn], |row| {
+                Ok(Job {
+                    thread: id.to_owned(),
+                    turn: turn.to_owned(),
+                    status: row.get(0)?,
+                    ended: row.get(1)?,
+                    quota: row.get::<_, Option<String>>(2)?.as_deref() == Some(QUOTA),
+                })
+            })
+            .optional()
+    }
+
     fn desktop(&self, home: &Path, id: &str) -> rusqlite::Result<Option<i64>> {
         let updated = self
             .state
@@ -161,6 +183,25 @@ pub(super) async fn recent(since: i64) -> BTreeMap<String, Job> {
         log::info!("Codex recovery: sqlite index unavailable, using desktop RPC");
         BTreeMap::new()
     })
+}
+
+pub(super) async fn tracked(turns: &[(String, String)]) -> BTreeMap<(String, String), Job> {
+    let turns = turns.to_vec();
+    tokio::task::spawn_blocking(move || {
+        let home = crate::codex_config::get_codex_config_dir();
+        let Some(index) = Index::open(&home) else {
+            return BTreeMap::new();
+        };
+        turns
+            .into_iter()
+            .filter_map(|(thread, turn)| {
+                let job = index.exact(&thread, &turn).ok()??;
+                Some(((thread, turn), job))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 pub(super) async fn verify(job: &Job) -> Result<(), &'static str> {
@@ -266,6 +307,27 @@ mod tests {
         assert_eq!(found[second].ended, Some(400));
         assert_eq!(index.verify(f.dir.path(), &found[ID]).unwrap(), Ok(()));
         assert!(index.candidates(f.dir.path(), 401, 999).unwrap().is_empty());
+    }
+
+    #[test]
+    fn exact_turn_tracking_does_not_mistake_a_later_manual_completion_for_recovery() {
+        let f = Fixture::new();
+        f.history
+            .execute(
+                "INSERT INTO thread_turns VALUES(?1,'manual',9,'completed',5000,NULL,12)",
+                [ID],
+            )
+            .unwrap();
+        let index = f.index();
+        let old = index.exact(ID, "original").unwrap().unwrap();
+        assert!(old.quota_in(1, 5000));
+        assert_eq!(
+            index.exact(ID, "manual").unwrap().unwrap().status,
+            "completed"
+        );
+        assert!(index.exact(ID, "unknown").unwrap().is_none());
+        assert!(index.exact("another-thread", "original").unwrap().is_none());
+        assert_eq!(index.verify(f.dir.path(), &old).unwrap(), Err("changed"));
     }
 
     #[test]

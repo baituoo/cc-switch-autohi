@@ -1,5 +1,12 @@
 # Changelog
 
+## AutoHi 4.0.67 · AutoHi.2 · Windows x64
+
+- Keep confirmed quota-interrupted desktop turns in the local recovery queue across quota windows and app restarts.
+- Recheck each turn in interruption order, including when the current account regains quota first. Skip manual replies and queued messages.
+- Track confirmed desktop tasks past 30 minutes and report submission errors, execution failures and subsequent quota exhaustion separately.
+- Include the AutoHi revision in the automation startup log.
+
 ## AutoHi 4.0.67 · AutoHi.1 · Windows x64
 
 - Sync [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/releases/tag/v4.0.67) at [60e977c](https://github.com/farion1231/cc-switch/commit/60e977cdca622636e9b0a7400de2b8a85625a070). The database schema remains at 32.

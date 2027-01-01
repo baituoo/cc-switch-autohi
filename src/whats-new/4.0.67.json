@@ -2,6 +2,20 @@
   "version": "4.0.67",
   "items": [
     {
+      "type": "fix",
+      "zh": "AutoHi.2 会保留等待额度的中断会话，恢复后跳过已手动继续的任务",
+      "zh-TW": "AutoHi.2 會保留等待額度的中斷對話，恢復後略過已手動繼續的任務",
+      "en": "AutoHi.2 retains interrupted tasks until quota returns and skips conversations you have continued",
+      "ja": "AutoHi.2 では利用枠の回復まで中断した会話を保存し、手動で再開した会話を除外します"
+    },
+    {
+      "type": "fix",
+      "zh": "持续运行超过 30 分钟的任务会继续跟踪，区分发送失败和再次耗尽额度",
+      "zh-TW": "持續執行超過 30 分鐘的任務會繼續追蹤，區分傳送失敗和再次用盡額度",
+      "en": "Follow tasks past 30 minutes and distinguish delivery failures from renewed quota exhaustion",
+      "ja": "30 分を超えるタスクも追跡し、送信失敗と利用枠の再消費を区別します"
+    },
+    {
       "type": "new",
       "zh": "AutoHi.1 支持在桌面空闲时切到定时任务的指定账号",
       "zh-TW": "AutoHi.1 可在桌面閒置時切換到排程指定的帳號",

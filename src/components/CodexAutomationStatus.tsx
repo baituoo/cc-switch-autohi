@@ -73,6 +73,17 @@ function useAutomationStatus(accounts: AutomationAccount[]) {
   return result;
 }
 
+function progressLabel(event: string) {
+  switch (event) {
+    case "waiting_quota":
+    case "waiting_verify":
+    case "monitoring":
+      return "codexAutomation.status." + event;
+    default:
+      return "codexAutomation.overview.active";
+  }
+}
+
 function BatchResult({
   batch,
   name,
@@ -114,6 +125,8 @@ function BatchResult({
     event.endsWith("_failed") ||
     [
       "partial",
+      "delivery_failed",
+      "task_failed",
       "recovery_aborted",
       "unverified",
       "desktop_busy",
@@ -124,11 +137,7 @@ function BatchResult({
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-caption text-fg-2">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <span className="me-2 font-medium text-fg-1">
-            {t(
-              live
-                ? "codexAutomation.overview.active"
-                : "codexAutomation.overview.latest",
-            )}
+            {t(live ? progressLabel(event) : "codexAutomation.overview.latest")}
           </span>
           <bdi>{name(source)}</bdi>
           {target && (
@@ -148,7 +157,13 @@ function BatchResult({
       <p
         className={cn(
           "mt-1 text-caption",
-          live ? "text-action-text" : failed ? "text-danger-text" : "text-fg-2",
+          ["waiting_quota", "quota_again"].includes(event)
+            ? "text-warning-text"
+            : live
+              ? "text-action-text"
+              : failed
+                ? "text-danger-text"
+                : "text-fg-2",
         )}
       >
         {description}
@@ -214,7 +229,12 @@ export function CodexAutomationStatus({
     t("codexAutomation.overview.unknownAccount");
   const title = t("codexAutomation.overview.title");
   const target = data?.target;
-  const live = data?.batches.some((batch) => batch.live);
+  const active = data?.batches.filter((batch) => batch.live) ?? [];
+  const live = active.length > 0;
+  const activity =
+    active.length === 1
+      ? progressLabel(active[0].event)
+      : "codexAutomation.overview.active";
   return (
     <Collapsible
       defaultOpen={false}
@@ -244,11 +264,7 @@ export function CodexAutomationStatus({
                   : "text-fg-3"
               }
             >
-              {t(
-                live
-                  ? "codexAutomation.overview.active"
-                  : "codexAutomation.overview.empty",
-              )}
+              {t(live ? activity : "codexAutomation.overview.empty")}
             </span>
           )}
           <button

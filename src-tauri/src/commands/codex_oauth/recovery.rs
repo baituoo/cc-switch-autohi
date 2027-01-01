@@ -6,12 +6,13 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 
 mod activity;
+pub(super) mod backlog;
 mod history;
+pub(super) mod monitor;
 pub(super) mod scheduled;
 
 const RECENT: i64 = 600;
 const IDLE_LIMIT: Duration = Duration::from_secs(600);
-const FINISH_LIMIT: Duration = Duration::from_secs(1800);
 const QUOTA: &str = "usageLimitExceeded";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -41,11 +42,28 @@ impl Report {
     }
 }
 
+// Synthesize a safe view without exposing private turn or login identifiers.
+pub(super) fn present(t: &mut Timer, sessions: bool) {
+    if sessions {
+        backlog::present(t);
+        if !t.watching.is_empty() && t.deferred.is_empty() && t.status != "recovering" {
+            t.status = "monitoring".into();
+            t.last_event = t.status.clone();
+        }
+    } else {
+        t.recovery.clear();
+        t.recovery_titles.clear();
+    }
+    t.watching.clear();
+    t.deferred = Default::default();
+}
+
 pub(super) fn abort(t: &mut Timer) {
     for r in &mut t.recovery {
         match r.state.as_str() {
             "queued" | "checking" => r.set("aborted"),
             "submitted" => r.set("queue_pending"),
+            "running" if t.watching.contains_key(&r.thread_id) => {}
             "submitting" | "running" => r.set("unconfirmed"),
             _ => {}
         }
@@ -304,7 +322,7 @@ async fn scan_with(
                 "thread/list",
                 json!({
                     "cursor":cursor, "limit":100, "sortKey":"updated_at","sortDirection":"desc",
-                    "archived":false,"sourceKinds":["vscode"],"modelProviders":["openai"]
+                    "archived":false,"currentAccountOnly":false,"sourceKinds":["vscode"],"modelProviders":["openai"]
                 }),
             )
             .await?;
@@ -479,16 +497,36 @@ fn claim(
         item.set("submitting");
     }
     timer.attempted.insert(job.thread.clone(), job.turn.clone());
+    // The durable guard and removal must be in the same pre-enqueue write.
+    // Never reissue a message if the desktop receipt was lost.
+    for timer in map.values_mut() {
+        timer.deferred.remove(job);
+    }
     Ok(())
+}
+
+fn update_report(t: &mut Timer, job: &Job, state: &'static str) -> bool {
+    if matches!(state, "changed" | "queue_busy" | "duplicate") {
+        backlog::cancel(t, job);
+    }
+    let Some(item) = t.recovery.iter_mut().find(|r| r.thread_id == job.thread) else {
+        return false;
+    };
+    item.set(state);
+    // Persist the exact successor with its own receipt. A crash or an
+    // account mismatch on the next item cannot erase a confirmed start.
+    if state == "running" && job.busy() {
+        t.watching.insert(job.thread.clone(), job.turn.clone());
+    }
+    true
 }
 
 fn report(s: &Scheduler, id: &str, job: &Job, state: &'static str) {
     let mut map = s.0.lock().unwrap();
-    if let Some(item) = map
-        .get_mut(id)
-        .and_then(|t| t.recovery.iter_mut().find(|r| r.thread_id == job.thread))
-    {
-        item.set(state);
+    if let Some(t) = map.get_mut(id) {
+        if !update_report(t, job, state) {
+            return;
+        }
         log::info!("Codex recovery: item state={state}");
         trace_thread(&job.thread, "delivery", state);
         if save(&map).is_err() {
@@ -543,6 +581,7 @@ async fn confirm_remote(
             "thread/list",
             json!({
                 "includedThreadIds":[job.thread], "modelProviders":["openai"], "archived":false,
+                "currentAccountOnly":false,
                 "sourceKinds":[], "limit":100
             }),
         )
@@ -662,54 +701,6 @@ impl Batch<'_> {
             Trigger::Scheduled { .. } => scheduled::active_account(self.scheduler, self.target),
         };
         valid.then_some(()).ok_or("unverified")
-    }
-
-    // Watch all confirmed starts with one read-only client. This runs after
-    // the last handoff, outside the switch lock. Never stop a desktop task.
-    async fn monitor(&self, mut running: Vec<Job>, mut all_ok: bool) -> &'static str {
-        let mut reader = None;
-        let end = tokio::time::Instant::now() + FINISH_LIMIT;
-        while !running.is_empty() {
-            if self.check_account().is_err() {
-                for job in &running {
-                    report(self.scheduler, self.source, job, "unverified");
-                }
-                return "unverified";
-            }
-            if tokio::time::Instant::now() >= end {
-                for job in &running {
-                    report(self.scheduler, self.source, job, "timeout");
-                }
-                return "partial";
-            }
-            if reader.is_none() {
-                reader = Client::connect().await.ok();
-            }
-            if let Some(client) = &mut reader {
-                let mut pending = Vec::new();
-                for job in running {
-                    let state = match latest(client, &job.thread).await {
-                        Ok(Some(current)) if current.turn == job.turn => outcome(&current),
-                        _ => Some("unconfirmed"),
-                    };
-                    if let Some(state) = state {
-                        all_ok &= state == "completed";
-                        report(self.scheduler, self.source, &job, state);
-                    } else {
-                        pending.push(job);
-                    }
-                }
-                running = pending;
-            }
-            if !running.is_empty() {
-                tokio::time::sleep(Duration::from_secs(4)).await;
-            }
-        }
-        if all_ok {
-            "batch_done"
-        } else {
-            "partial"
-        }
     }
 
     // Hand off one instruction. The private process only talks to the queue
@@ -880,16 +871,18 @@ async fn cancel(job: &Job, message: &str, receipt: Option<&str>) -> &'static str
     "withdrawn"
 }
 
-fn begin(s: &Scheduler, id: &str, plan: &Plan, proceed: bool) -> bool {
-    let mut map = s.0.lock().unwrap();
-    let Some(timer) = map.get_mut(id) else {
-        return false;
-    };
+fn prepare_batch(timer: &mut Timer, plan: &Plan, proceed: bool) {
     timer.record_selection();
-    timer.recovery.clear();
-    timer.recovery_titles.clear();
+    timer.deferred.assign(timer.switch_target.as_deref());
     if proceed {
-        timer.recovery_titles.clone_from(&plan.titles);
+        // A fresh, confirmed interruption supersedes only its own thread.
+        timer
+            .watching
+            .retain(|thread, _| !plan.jobs.iter().any(|j| &j.thread == thread));
+    }
+    monitor::keep_running(timer);
+    if proceed {
+        timer.recovery_titles.extend(plan.titles.clone());
         timer.recovery.extend(
             plan.jobs
                 .iter()
@@ -898,16 +891,27 @@ fn begin(s: &Scheduler, id: &str, plan: &Plan, proceed: bool) -> bool {
         timer.recovery.extend(
             plan.unread
                 .iter()
+                .filter(|thread| !timer.watching.contains_key(*thread))
                 .map(|thread| Report::new(thread, "read_failed")),
         );
     }
     timer.status = "recovering".into();
     timer.last_event = timer.status.clone();
     timer.last_at = Utc::now().timestamp();
+}
+
+fn begin(s: &Scheduler, id: &str, plan: &Plan, proceed: bool) -> bool {
+    let mut map = s.0.lock().unwrap();
+    let Some(timer) = map.get_mut(id) else {
+        return false;
+    };
+    prepare_batch(timer, plan, proceed);
     if save(&map).is_err() {
         if let Some(timer) = map.get_mut(id) {
             for r in &mut timer.recovery {
-                r.set("save_failed");
+                if r.state == "queued" {
+                    r.set("save_failed");
+                }
             }
         }
         return false;
@@ -965,7 +969,7 @@ async fn wait_for_idle(
     if plan.incomplete() {
         return Err("scan_failed");
     }
-    let until = tokio::time::Instant::now() + IDLE_LIMIT;
+    let mut until = tokio::time::Instant::now() + IDLE_LIMIT;
     let mut last_error = "desktop_busy";
     let mut waiting = false;
     let mut retried_index = false;
@@ -1017,6 +1021,11 @@ async fn wait_for_idle(
                     return Ok(());
                 }
                 last_error = "desktop_busy";
+                // A confirmed, still-running turn is not a scan failure.
+                // Limit only the time spent unable to verify desktop activity.
+                if current.live_turns.values().any(|turn| !turn.is_empty()) {
+                    until = tokio::time::Instant::now() + IDLE_LIMIT;
+                }
                 wake_times = activity::deadlines(&current.live_turns).await;
             }
             _ => last_error = "scan_failed",
@@ -1092,6 +1101,7 @@ pub(super) async fn run(
                 };
             }
         };
+        backlog::desktop_ready(s, id, other);
         let mut batch = Batch {
             scheduler: s,
             source: id,
@@ -1107,17 +1117,26 @@ pub(super) async fn run(
         if !batch.opened && desktop::open_thread(None).await.is_err() {
             return "open_failed";
         }
+        let event = finish(s, id, outcome);
         drop(guard);
-        return match outcome {
-            Ok((running, all_ok)) => batch.monitor(running, all_ok).await,
-            Err(reason) => stop_queue(s, id, reason, "unverified"),
-        };
+        return event;
     }
     let launch = match pending.open().await {
         Ok(launch) => launch,
         Err(()) => return "open_failed",
     };
+    if launch == desktop::Launch::NewProcess {
+        backlog::desktop_ready(s, id, other);
+    }
     if plan.target().is_none() {
+        if s.0
+            .lock()
+            .unwrap()
+            .get(id)
+            .is_some_and(|t| !t.deferred.is_empty())
+        {
+            return "waiting_verify";
+        }
         return "no_match";
     }
     if o.proceed {
@@ -1127,6 +1146,28 @@ pub(super) async fn run(
     } else {
         "opened"
     }
+}
+
+// Long turns must not hold a timer slot or the account-switch lock. Their
+// exact successor IDs are monitored separately with read-only queries.
+fn finish(
+    s: &Scheduler,
+    id: &str,
+    outcome: Result<(Vec<Job>, bool), &'static str>,
+) -> &'static str {
+    let running = match outcome {
+        Ok((jobs, _)) => jobs,
+        Err(reason) => return stop_queue(s, id, reason, "unverified"),
+    };
+    let mut timers = s.0.lock().unwrap();
+    let Some(timer) = timers.get_mut(id) else {
+        return "recovery_aborted";
+    };
+    let event = monitor::register(timer, running);
+    if save(&timers).is_err() {
+        log::warn!("Codex recovery: could not save confirmed turns");
+    }
+    event
 }
 
 // Delivery is ordered, execution is independent. Only a global identity
@@ -1141,7 +1182,7 @@ async fn run_queue(
         delivery.notify(job, "checking");
         let state = match delivery.dispatch(job).await {
             Ok(started) => {
-                delivery.notify(job, "running");
+                delivery.notify(&started, "running");
                 let Some(state) = outcome(&started) else {
                     running.push(started);
                     continue;
@@ -1153,9 +1194,7 @@ async fn run_queue(
         delivery.notify(job, state);
         all_ok &= state == "completed";
         if matches!(state, "unverified" | "account_failed") {
-            for active in &running {
-                delivery.notify(active, "unverified");
-            }
+            // Stop further submissions, preserving starts already confirmed.
             return Err(state);
         }
     }

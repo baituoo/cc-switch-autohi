@@ -2,13 +2,13 @@
 
 [English](README.md) | 简体中文 | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [更新记录](CHANGELOG.md)
 
-**基于 [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/tree/v4.0.67) 的 Windows x64 非官方分支。** AutoHi 4.0.67 · AutoHi.1 由 [baituoo](https://github.com/baituoo) 独立维护，在原有授权中心增加 Codex 账号自动化功能。上游版本用于程序内部兼容，AutoHi 修订号用于发布标签和安装包。与 CC Switch 原团队及 OpenAI 无隶属关系。
+**基于 [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/tree/v4.0.67) 的 Windows x64 非官方分支。** AutoHi 4.0.67 · AutoHi.2 由 [baituoo](https://github.com/baituoo) 独立维护，在原有授权中心增加 Codex 账号自动化功能。上游版本用于程序内部兼容，AutoHi 修订号用于发布标签和安装包。与 CC Switch 原团队及 OpenAI 无隶属关系。
 
 [中文操作指南](docs/AUTOHI.md) · [编译和打包](docs/AUTOHI_RELEASE.md) · [本分支发布页](https://github.com/baituoo/cc-switch-autohi/releases) · [原版使用说明](https://github.com/farion1231/cc-switch/blob/v4.0.67/README_ZH.md)
 
 **升级提醒**　升级前请备份共享数据目录。4.0.67 和 4.0.66 都使用数据库版本 32。从 8.3.0 升级时数据库将从版本 31 升至 32，回退到 8.3.0 需要升级前的备份。如需重启续发，请保留 Codex 和「会话」功能。
 
-AutoHi.1 支持在 Codex 空闲时切到定时任务的账号。原有指定会话同时启用了定时发送、自动切号和重启时，新开关默认开启。升级前请复核发送内容和会话权限，安装后可在「设置 → 关于」确认版本为 4.0.67 + AutoHi.1。
+AutoHi.2 在没有可用备选账号时保存额度中断的会话。额度恢复后，程序逐条核对原轮次并跳过已手动继续的会话。已启动的任务超过 30 分钟仍会跟踪。安装后可在「设置 → 关于」确认版本为 4.0.67 + AutoHi.2。
 
 两个账号都需要开启自动切号，当前账号还需允许重启。程序会等待运行中、休眠和排队的任务，确认空闲后才切换。发送后保留目标账号为默认账号。详情见[本版变化](docs/AUTOHI.md#4067-的变化)。
 
@@ -40,7 +40,7 @@ pnpm typecheck
 pwsh -File scripts/package-autohi.ps1
 ```
 
-产物位于 `release/4.0.67-ah1/`，GitHub 标签为 `autohi-v4.0.67-ah1`，开发调试可运行 `pnpm dev`。
+产物位于 `release/4.0.67-ah2/`，GitHub 标签为 `autohi-v4.0.67-ah2`，开发调试可运行 `pnpm dev`。
 
 ## 数据与权限
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | Русский | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [Changelog](CHANGELOG.md)
 
-**4.0.67 · AutoHi.1 · Windows x64** · [Исходный код AutoHi в ветке autohi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.67 · AutoHi.2 · Windows x64** · [Исходный код AutoHi в ветке autohi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
 AutoHi — неофициальный форк [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/blob/v4.0.67/README_RU.md), который независимо поддерживает baituoo. Команда CC Switch и OpenAI не давали этому форку официального одобрения.
 
