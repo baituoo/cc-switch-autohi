@@ -12,8 +12,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Loader2, Plus, AlertTriangle, RefreshCw } from "lucide-react";
-import { useCodexOauth } from "./hooks/useCodexOauth";
-import type { CodexLoginMethod } from "@/lib/api/auth";
+import { useCodexOauth, type CodexLoginMode } from "./hooks/useCodexOauth";
+import { isWindows } from "@/lib/platform";
+import { loginBrowserNames } from "@/lib/codexLoginBrowser";
 import {
   ManagedAccountRemoveDialog,
   type ManagedAccountRemoveTarget,
@@ -74,8 +75,7 @@ interface CodexOAuthSectionProps {
 /**
  * Codex OAuth 认证区块
  *
- * 通过 OpenAI Device Code 流程登录 ChatGPT Plus/Pro 账号，
- * 用于将 Claude Code 请求反代到 Codex 后端 API。
+ * 支持独立隐私窗口、普通浏览器和设备代码登录。
  */
 export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
   className,
@@ -98,8 +98,10 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
   helpSide,
 }) => {
   const { t, i18n } = useTranslation();
-  const [loginMethod, setLoginMethod] =
-    React.useState<CodexLoginMethod>("browser");
+  const supportsPrivateLogin = isWindows();
+  const [loginMethod, setLoginMethod] = React.useState<CodexLoginMode>(
+    supportsPrivateLogin ? "private_browser" : "browser",
+  );
 
   const {
     accounts,
@@ -109,6 +111,7 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
     hasAnyAccount,
     pollingState,
     deviceCode,
+    privateLogin,
     error,
     isPolling,
     isAddingAccount,
@@ -490,16 +493,21 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
       loginControl={
         <Select
           value={loginMethod}
-          onValueChange={(value) => setLoginMethod(value as CodexLoginMethod)}
+          onValueChange={(value) => setLoginMethod(value as CodexLoginMode)}
           disabled={isAddingAccount}
         >
           <SelectTrigger
             aria-label={t("codexOauth.loginMethod")}
-            className="h-7 w-[136px]"
+            className="h-7 w-auto min-w-[136px] max-w-[230px] gap-2"
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="end">
+            {supportsPrivateLogin && (
+              <SelectItem value="private_browser">
+                {t("codexOauth.privateBrowser.login")}
+              </SelectItem>
+            )}
             <SelectItem value="browser">
               {t("codexOauth.browserLogin")}
             </SelectItem>
@@ -523,6 +531,20 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
         pollingState,
         deviceCode,
         error,
+        pendingNote: privateLogin
+          ? privateLogin.state === "opened"
+            ? t("codexOauth.privateBrowser.opened", {
+                browser: loginBrowserNames[privateLogin.browser],
+              })
+            : t("codexOauth.privateBrowser." + privateLogin.state)
+          : undefined,
+        onReopen: privateLogin?.reopen,
+        reopenLabel: privateLogin
+          ? t("codexOauth.privateBrowser.reopen")
+          : undefined,
+        reopenDisabled:
+          privateLogin?.state === "opening" ||
+          privateLogin?.state === "expired",
         onCancel: cancelAuth,
         onRetry: retryAuth,
       }}

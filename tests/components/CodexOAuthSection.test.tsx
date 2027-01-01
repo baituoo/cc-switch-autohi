@@ -1,3 +1,5 @@
+import i18n from "i18next";
+import zh from "@/i18n/locales/zh.json";
 import { useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -92,6 +94,20 @@ describe("CodexOAuthSection", () => {
   let scrollIntoViewDescriptor: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    i18n.addResourceBundle(
+      "zh",
+      "translation",
+      {
+        codexOauth: {
+          loginMethod: zh.codexOauth.loginMethod,
+          privateBrowser: zh.codexOauth.privateBrowser,
+          browserLogin: zh.codexOauth.browserLogin,
+          deviceCodeLogin: zh.codexOauth.deviceCodeLogin,
+        },
+      },
+      true,
+      true,
+    );
     scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(
       HTMLElement.prototype,
       "scrollIntoView",
@@ -454,6 +470,101 @@ describe("CodexOAuthSection", () => {
     const add = screen.getByRole("button", { name: "添加账号" });
     expect(add).toHaveAttribute("aria-disabled", "true");
     expect(add).toHaveAttribute("aria-describedby", "auth-pending-chatgpt");
+  });
+
+  it("defaults to private sign-in on Windows with ordinary and device-code options intact", async () => {
+    const platform = await import("@/lib/platform");
+    const windows = vi.spyOn(platform, "isWindows").mockReturnValue(true);
+    try {
+      const user = userEvent.setup();
+      render(<CodexOAuthSection />);
+      const trigger = screen.getByRole("combobox", { name: "登录方式" });
+      expect(trigger).toHaveTextContent("隐私浏览器登录");
+      expect(mocks.useCodexOauth).toHaveBeenLastCalledWith("private_browser");
+      await user.click(trigger);
+      expect(
+        screen.getByRole("option", { name: "隐私浏览器登录" }),
+      ).toHaveAttribute("aria-selected", "true");
+      await user.click(screen.getByRole("option", { name: "浏览器登录" }));
+      expect(mocks.useCodexOauth).toHaveBeenLastCalledWith("browser");
+      await user.click(trigger);
+      await user.click(screen.getByRole("option", { name: "设备代码登录" }));
+      expect(mocks.useCodexOauth).toHaveBeenLastCalledWith("device_code");
+    } finally {
+      windows.mockRestore();
+    }
+  });
+
+  it("leaves the original login methods on unsupported platforms", async () => {
+    const platform = await import("@/lib/platform");
+    const windows = vi.spyOn(platform, "isWindows").mockReturnValue(false);
+    try {
+      render(<CodexOAuthSection />);
+      const trigger = screen.getByRole("combobox", { name: "登录方式" });
+      expect(trigger).toHaveTextContent("浏览器登录");
+      await userEvent.click(trigger);
+      expect(
+        screen.queryByRole("option", { name: "隐私浏览器登录" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("option", { name: "设备代码登录" }),
+      ).toBeVisible();
+    } finally {
+      windows.mockRestore();
+    }
+  });
+
+  it("reopens a private window without handing the login URL to the ordinary browser", async () => {
+    const { settingsApi } = await import("@/lib/api");
+    const ordinary = vi.spyOn(settingsApi, "openExternal").mockResolvedValue();
+    const reopen = vi.fn();
+    const auth = mocks.useCodexOauth();
+    const polling = {
+      ...auth,
+      isPolling: true,
+      isAddingAccount: true,
+      pollingState: "polling",
+      deviceCode: {
+        provider: "codex_oauth",
+        device_code: "browser:flow",
+        user_code: "",
+        verification_uri: "https://example.invalid/authorize",
+      },
+    };
+    try {
+      mocks.useCodexOauth.mockReturnValue({
+        ...polling,
+        privateLogin: { state: "opening", reopen },
+      });
+      const { rerender } = render(<CodexOAuthSection />);
+      const button = () =>
+        screen.getByRole("button", { name: "重新打开隐私窗口" });
+      expect(button()).toBeDisabled();
+      expect(screen.getByRole("combobox", { name: "登录方式" })).toBeDisabled();
+      mocks.useCodexOauth.mockReturnValue({
+        ...polling,
+        privateLogin: { state: "opened", browser: "edge", reopen },
+      });
+      rerender(<CodexOAuthSection />);
+      expect(
+        screen.getByText(/Microsoft Edge.*独立隐私窗口/),
+      ).toBeInTheDocument();
+      await userEvent.click(button());
+      expect(reopen).toHaveBeenCalledOnce();
+      mocks.useCodexOauth.mockReturnValue({
+        ...polling,
+        privateLogin: { state: "launch", reopen },
+      });
+      rerender(<CodexOAuthSection />);
+      expect(screen.getByText(/隐私窗口未能启动/)).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "复制登录链接" }),
+      ).toBeEnabled();
+      expect(screen.queryByText(/已在浏览器打开/)).not.toBeInTheDocument();
+      expect(ordinary).not.toHaveBeenCalled();
+    } finally {
+      ordinary.mockRestore();
+    }
   });
 
   it("reopens browser login without showing device-code controls", async () => {

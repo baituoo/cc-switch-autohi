@@ -2,13 +2,13 @@
 
 English | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [Changelog](CHANGELOG.md)
 
-**Unofficial Windows x64 fork of [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/tree/v4.0.67).** AutoHi 4.0.67 · AutoHi.2 adds opt-in Codex automation to the existing account manager. The upstream version remains the internal application version. AutoHi uses its own revision in release tags and package names. It is independently maintained by [baituoo](https://github.com/baituoo) and is unaffiliated with the upstream team and OpenAI.
+**Unofficial Windows x64 fork of [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/tree/v4.0.67).** AutoHi 4.0.67 · AutoHi.3 adds opt-in Codex automation to the existing account manager. The upstream version remains the internal application version. AutoHi uses its own revision in release tags and package names. It is independently maintained by [baituoo](https://github.com/baituoo) and is unaffiliated with the upstream team and OpenAI.
 
 [中文操作指南](docs/AUTOHI.md) · [Build and packaging](docs/AUTOHI_RELEASE.md) · [Fork releases](https://github.com/baituoo/cc-switch-autohi/releases) · [Upstream manual](https://github.com/farion1231/cc-switch/blob/v4.0.67/README.md)
 
 **Upgrade notice**  Back up the shared data folder before upgrading. Version 4.0.67 uses the same database schema (32) as 4.0.66. Upgrading from 8.3.0 migrates schema 31 to 32. To return to 8.3.0, restore a pre-upgrade backup. Keep Codex and Sessions enabled for desktop recovery.
 
-AutoHi.2 remembers confirmed quota interruptions across restarts. When quota returns, it checks each original turn and skips conversations you have already continued. Monitoring now follows long-running tasks beyond 30 minutes. Check Settings → About for 4.0.67 + AutoHi.2.
+ChatGPT sign-in now opens a private window with a fresh profile by default. Choose a browser under **Settings → General**. AutoHi also remembers confirmed quota interruptions across restarts. When quota returns, it checks each original turn and skips conversations you have already continued. Monitoring now follows long-running tasks beyond 30 minutes. Check Settings → About for 4.0.67 + AutoHi.3.
 
 Both accounts must participate in rotation, and the current account must allow restarting Codex. AutoHi waits for active, sleeping and queued tasks. Once the original thread starts on the requested account, that account stays active.
 
@@ -40,7 +40,7 @@ pnpm typecheck
 pwsh -File scripts/package-autohi.ps1
 ```
 
-Packages and checksums are written to `release/4.0.67-ah2/`. The GitHub tag is `autohi-v4.0.67-ah2`. Use `pnpm dev` for development.
+Packages and checksums are written to `release/4.0.67-ah3/`. The GitHub tag is `autohi-v4.0.67-ah3`. Use `pnpm dev` for development.
 
 ## Data and permissions
 

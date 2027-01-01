@@ -2,6 +2,13 @@
   "version": "4.0.67",
   "items": [
     {
+      "type": "new",
+      "zh": "AutoHi.3 默认用独立隐私窗口登录 ChatGPT，可指定浏览器",
+      "zh-TW": "AutoHi.3 預設以獨立隱私視窗登入 ChatGPT，可指定瀏覽器",
+      "en": "AutoHi.3 opens each ChatGPT sign-in in a fresh private window in your chosen browser",
+      "ja": "AutoHi.3 では ChatGPT のログインごとに独立したプライベートウィンドウを開きます"
+    },
+    {
       "type": "fix",
       "zh": "AutoHi.2 会保留等待额度的中断会话，恢复后跳过已手动继续的任务",
       "zh-TW": "AutoHi.2 會保留等待額度的中斷對話，恢復後略過已手動繼續的任務",

@@ -1,5 +1,11 @@
 # Changelog
 
+## AutoHi 4.0.67 · AutoHi.3 · Windows x64
+
+- Open ChatGPT sign-in and reauthentication in a separate private browser profile by default. Each attempt has independent cookies and site storage.
+- Choose Auto, Edge, Chrome, Brave or Firefox in Settings → General. Keep the existing browser, device-code and copy-only options.
+- Report launch failures without falling back to a regular window. Clean up temporary profiles after the browser exits.
+
 ## AutoHi 4.0.67 · AutoHi.2 · Windows x64
 
 - Keep confirmed quota-interrupted desktop turns in the local recovery queue across quota windows and app restarts.

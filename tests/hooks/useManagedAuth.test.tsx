@@ -8,6 +8,8 @@ import {
 } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useManagedAuth } from "@/components/providers/forms/hooks/useManagedAuth";
+import { useCodexOauth } from "@/components/providers/forms/hooks/useCodexOauth";
+import * as loginBrowser from "@/lib/codexLoginBrowser";
 import { CODEX_OAUTH_DUPLICATE_ACCOUNT_ERROR } from "@/lib/api/auth";
 
 const apiMocks = vi.hoisted(() => ({
@@ -220,6 +222,164 @@ describe("useManagedAuth", () => {
     apiMocks.authRemoveAccount.mockReset().mockResolvedValue(undefined);
     apiMocks.authLogout.mockReset().mockResolvedValue(undefined);
     apiMocks.authSetDefaultAccount.mockReset().mockResolvedValue(undefined);
+  });
+
+  describe("ChatGPT private login", () => {
+    const flow = {
+      provider: "codex_oauth",
+      device_code: "browser:1",
+      user_code: "",
+      verification_uri: "https://auth.openai.com/oauth/authorize?state=safe",
+      expires_in: 900,
+      interval: 1,
+    };
+    const setup = async () => {
+      const { settingsApi } = await import("@/lib/api");
+      const { copyText } = await import("@/lib/clipboard");
+      vi.mocked(settingsApi.openExternal).mockClear();
+      vi.mocked(copyText).mockClear();
+      apiMocks.authStartLogin.mockResolvedValue(flow);
+      const open = vi
+        .spyOn(loginBrowser, "openCodexPrivateLogin")
+        .mockResolvedValue("edge");
+      const { result, unmount } = renderHook(
+        () => useCodexOauth("private_browser"),
+        { wrapper: createWrapper() },
+      );
+      await waitFor(() => expect(result.current.isStatusSuccess).toBe(true));
+      return {
+        open,
+        result,
+        copyText,
+        ordinary: settingsApi.openExternal,
+        cleanup: () => {
+          unmount();
+          open.mockRestore();
+          loginBrowser.writeLoginBrowser("auto");
+          window.localStorage.removeItem("cc-switch.authCenter.openBrowser");
+        },
+      };
+    };
+    it("isolates each attempt, including reauthorization and retry, and reopens the same flow privately", async () => {
+      const { open, result, ordinary, copyText, cleanup } = await setup();
+      try {
+        loginBrowser.writeLoginBrowser("chrome");
+        open.mockResolvedValue("chrome");
+        act(() => result.current.reauthAccount("acct-1"));
+        await waitFor(() =>
+          expect(result.current.privateLogin?.state).toBe("opened"),
+        );
+        expect(apiMocks.authStartLogin).toHaveBeenCalledWith(
+          "codex_oauth",
+          undefined,
+          "acct-1",
+          "browser",
+        );
+        expect(open).toHaveBeenCalledWith("browser:1", "chrome");
+        loginBrowser.writeLoginBrowser("edge");
+        act(() => result.current.privateLogin?.reopen());
+        await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+        expect(open).toHaveBeenLastCalledWith("browser:1", "chrome");
+        apiMocks.authStartLogin.mockResolvedValue({
+          ...flow,
+          device_code: "browser:2",
+        });
+        act(() => result.current.retryAuth());
+        await waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+        expect(apiMocks.authCancelLogin).toHaveBeenCalledWith(
+          "codex_oauth",
+          "browser:1",
+        );
+        expect(apiMocks.authStartLogin).toHaveBeenLastCalledWith(
+          "codex_oauth",
+          undefined,
+          "acct-1",
+          "browser",
+        );
+        expect(open).toHaveBeenLastCalledWith("browser:2", "edge");
+        expect(ordinary).not.toHaveBeenCalled();
+        expect(copyText).not.toHaveBeenCalled();
+      } finally {
+        cleanup();
+      }
+    });
+    it("respects copy-only even in private mode", async () => {
+      const { open, result, ordinary, copyText, cleanup } = await setup();
+      try {
+        window.localStorage.setItem("cc-switch.authCenter.openBrowser", "0");
+        act(() => result.current.addAccount());
+        await waitFor(() =>
+          expect(copyText).toHaveBeenCalledWith(flow.verification_uri),
+        );
+        expect(result.current.privateLogin).toBeNull();
+        expect(open).not.toHaveBeenCalled();
+        expect(ordinary).not.toHaveBeenCalled();
+      } finally {
+        cleanup();
+      }
+    });
+    it.each([
+      "profile",
+      "blocked",
+      "unavailable",
+      "expired",
+      "launch",
+      "sensitive error text",
+    ])("keeps the manual option and never falls back on %s", async (reason) => {
+      const { open, result, ordinary, copyText, cleanup } = await setup();
+      try {
+        open.mockRejectedValueOnce(reason);
+        act(() => result.current.addAccount());
+        await waitFor(() =>
+          expect(result.current.privateLogin?.state).toBe(
+            reason.includes(" ") ? "launch" : reason,
+          ),
+        );
+        expect(open).toHaveBeenCalledOnce();
+        expect(open).toHaveBeenCalledWith(flow.device_code, "auto");
+        expect(result.current.deviceCode?.verification_uri).toBe(
+          flow.verification_uri,
+        );
+        expect(apiMocks.authPollForAccount).toHaveBeenCalledOnce();
+        expect(ordinary).not.toHaveBeenCalled();
+        expect(copyText).not.toHaveBeenCalled();
+      } finally {
+        cleanup();
+      }
+    });
+    it("guards double opens and ignores stale completion after cancellation", async () => {
+      const { open, result, ordinary, cleanup } = await setup();
+      try {
+        let finish!: (value: "edge") => void;
+        open.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finish = resolve;
+            }),
+        );
+        act(() => result.current.addAccount());
+        await waitFor(() =>
+          expect(result.current.privateLogin?.state).toBe("opening"),
+        );
+        act(() => result.current.privateLogin?.reopen());
+        expect(open).toHaveBeenCalledOnce();
+        act(() => result.current.cancelAuth());
+        await waitFor(() =>
+          expect(apiMocks.authCancelLogin).toHaveBeenCalledWith(
+            "codex_oauth",
+            "browser:1",
+          ),
+        );
+        await act(async () => {
+          finish("edge");
+        });
+        expect(result.current.privateLogin).toBeNull();
+        expect(apiMocks.authPollForAccount).not.toHaveBeenCalled();
+        expect(ordinary).not.toHaveBeenCalled();
+      } finally {
+        cleanup();
+      }
+    });
   });
 
   describe.each(["codex_oauth", "agy_oauth"] as const)(

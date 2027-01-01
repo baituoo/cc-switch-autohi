@@ -32,6 +32,7 @@ type LoginRequest = {
   targetAccountId?: string;
   generation: number;
   loginMethod?: ManagedLoginMethod;
+  openLoginPage?: ManagedAuthOptions["openLoginPage"];
   domain?: string;
 };
 
@@ -41,6 +42,8 @@ export interface CompletedManagedLogin {
 }
 
 export interface ManagedAuthOptions {
+  /** Optional login window for an existing flow. The copy-link preference still takes priority. */
+  openLoginPage?: (flowId: string) => Promise<void>;
   /** 登录完成、账号已收录（状态已刷新）后回调，参数是这次登上的账号 */
   onLoginComplete?: (account: ManagedAuthAccount) => void;
   /** 按版本隔离查询缓存时传入（前缀 `["managed-auth-status", authProvider]` 仍可整体失效） */
@@ -230,10 +233,19 @@ export function useManagedAuth(
 
       // 按授权中心的偏好打开浏览器，或只复制登录链接。终端登录（CodeBuddy）没有登录页，
       // 后端已经打开了终端；Claude 官方账号在 Windows 上由 Claude Code 自己打开了登录页
+      const openLoginPage = request.openLoginPage;
       const linkOnly =
         response.browser_opened || !response.verification_uri
           ? false
-          : (await deliverLoginLink(response.verification_uri, t)).linkOnly;
+          : (
+              await deliverLoginLink(
+                response.verification_uri,
+                t,
+                openLoginPage
+                  ? () => openLoginPage(response.device_code)
+                  : undefined,
+              )
+            ).linkOnly;
       if (request.generation !== flowGenerationRef.current) return;
 
       // Browser login has no verification code; leave the clipboard untouched.
@@ -529,6 +541,7 @@ export function useManagedAuth(
           targetAccountId,
           generation,
           loginMethod: method,
+          openLoginPage: options?.openLoginPage,
           domain,
         });
       });
@@ -539,6 +552,7 @@ export function useManagedAuth(
       startLoginMutation,
       stopPolling,
       loginMethod,
+      options?.openLoginPage,
     ],
   );
 

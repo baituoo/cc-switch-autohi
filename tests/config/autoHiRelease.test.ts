@@ -89,10 +89,10 @@ describe("AutoHi Windows packaging", () => {
     );
     expect(autoHiRelease).toMatchObject({
       baseVersion: version,
-      revision: 2,
-      label: "AutoHi.2",
-      releaseVersion: "4.0.67-ah2",
-      tag: "autohi-v4.0.67-ah2",
+      revision: 3,
+      label: "AutoHi.3",
+      releaseVersion: "4.0.67-ah3",
+      tag: "autohi-v4.0.67-ah3",
     });
     expect(read("scripts/package-autohi.ps1")).toContain(
       "CC-Switch-AutoHi-$releaseVersion-windows-x64",

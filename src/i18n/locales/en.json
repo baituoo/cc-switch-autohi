@@ -2468,6 +2468,22 @@
     "fastMode": "FAST mode",
     "fastModeDescription": "Lower latency, but it uses up your ChatGPT quota faster.",
     "loginMethod": "Login method",
+    "privateBrowser": {
+      "login": "Private browser login",
+      "title": "Private browser for ChatGPT",
+      "description": "Each sign-in uses a fresh temporary profile, separate from other accounts.",
+      "help": "Only applies to private browser login in Auth Center. Auto prefers the system default when supported. If automatic opening is off, only the link is copied.",
+      "copyOnly": "Only the link is copied. Turn on “{{setting}}” in Auth Center to use this browser.",
+      "auto": "Auto",
+      "opening": "Opening a new private window…",
+      "opened": "Opened a separate private window in {{browser}}. Close it after authorization.",
+      "reopen": "Reopen private window",
+      "unavailable": "No compatible private browser is available. Choose an installed browser in Settings → General or use a device code.",
+      "blocked": "Browser policy blocks a separate private window. Choose another browser or use a device code.",
+      "profile": "Could not create a temporary profile. Check free space and access to your temporary directory.",
+      "launch": "The private window could not start. Retry or change your browser in Settings → General.",
+      "expired": "This sign-in has ended. Start a new one."
+    },
     "browserLogin": "Browser login",
     "deviceCodeLogin": "Device-code login",
     "loginExpired": "Login expired. Please try again."

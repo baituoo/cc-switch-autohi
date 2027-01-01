@@ -2401,6 +2401,22 @@
     "fastMode": "FAST modu",
     "fastModeDescription": "Gecikme azalır, ancak ChatGPT kotanız daha hızlı tükenir.",
     "loginMethod": "Oturum açma yöntemi",
+    "privateBrowser": {
+      "login": "Gizli tarayıcıyla giriş",
+      "title": "ChatGPT için gizli tarayıcı",
+      "description": "Her girişte diğer hesaplardan ayrı bir geçici profil kullanılır.",
+      "help": "Yalnızca yetkilendirme merkezindeki gizli girişler içindir. Otomatik seçim desteklenen varsayılan tarayıcıyı tercih eder. Otomatik açma kapalıysa yalnızca bağlantı kopyalanır.",
+      "copyOnly": "Yalnızca bağlantı kopyalanır. Bu tarayıcıyı kullanmak için yetkilendirme merkezinde “{{setting}}” seçeneğini açın.",
+      "auto": "Otomatik",
+      "opening": "Yeni bir gizli pencere açılıyor…",
+      "opened": "{{browser}} ile ayrı bir gizli pencere açıldı. Yetkilendirmeden sonra kapatın.",
+      "reopen": "Gizli pencereyi yeniden aç",
+      "unavailable": "Uygun tarayıcı bulunamadı. Ayarlar → Genel bölümünden bir tarayıcı seçin veya cihaz kodu kullanın.",
+      "blocked": "Tarayıcı ilkesi gizli pencereyi engelliyor. Başka bir tarayıcı veya cihaz kodu kullanın.",
+      "profile": "Geçici profil oluşturulamadı. Boş alanı ve geçici klasör izinlerini kontrol edin.",
+      "launch": "Gizli pencere açılamadı. Tekrar deneyin veya Ayarlar → Genel bölümünden tarayıcıyı değiştirin.",
+      "expired": "Bu giriş sona erdi. Yeniden başlayın."
+    },
     "browserLogin": "Tarayıcıyla oturum aç",
     "deviceCodeLogin": "Cihaz koduyla oturum aç",
     "loginExpired": "Oturum süresi doldu. Lütfen yeniden deneyin."

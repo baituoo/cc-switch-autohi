@@ -2468,6 +2468,22 @@
     "fastMode": "Modo RÁPIDO",
     "fastModeDescription": "Menor latência, mas consome sua cota do ChatGPT mais rápido.",
     "loginMethod": "Método de login",
+    "privateBrowser": {
+      "login": "Login em janela privada",
+      "title": "Navegador privado para o ChatGPT",
+      "description": "Cada login usa um novo perfil temporário, separado das outras contas.",
+      "help": "Aplica-se apenas ao login privado na central de autorização. A seleção automática prioriza o navegador padrão se for compatível. Se a abertura automática estiver desativada, apenas o link será copiado.",
+      "copyOnly": "Somente o link é copiado. Ative “{{setting}}” na central de autorização para usar este navegador.",
+      "auto": "Automático",
+      "opening": "Abrindo uma janela privada…",
+      "opened": "Janela privada separada aberta no {{browser}}. Feche-a após a autorização.",
+      "reopen": "Reabrir janela privada",
+      "unavailable": "Nenhum navegador compatível disponível. Escolha um em Configurações → Geral ou use um código de dispositivo.",
+      "blocked": "A política do navegador impede abrir uma janela privada. Use outro navegador ou um código de dispositivo.",
+      "profile": "Não foi possível criar o perfil temporário. Verifique o espaço livre e as permissões da pasta temporária.",
+      "launch": "Não foi possível abrir a janela privada. Tente novamente ou mude o navegador em Configurações → Geral.",
+      "expired": "Este login terminou. Inicie um novo."
+    },
     "browserLogin": "Login pelo navegador",
     "deviceCodeLogin": "Login por código de dispositivo",
     "loginExpired": "Login expirado. Tente novamente."

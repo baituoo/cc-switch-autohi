@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import "@testing-library/jest-dom";
 import { GeneralSection } from "@/components/settings/sections/GeneralSection";
+import * as loginBrowser from "@/lib/codexLoginBrowser";
 import type { SettingsFormState } from "@/hooks/useSettings";
 
 vi.mock("react-i18next", () => ({
@@ -21,10 +22,11 @@ vi.mock("@/components/settings/FeatureToggles", () => ({
   FeatureToggles: () => null,
 }));
 
-const platform = vi.hoisted(() => ({ linux: false }));
+const platform = vi.hoisted(() => ({ linux: false, windows: false }));
 vi.mock("@/lib/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/platform")>()),
   isLinux: () => platform.linux,
+  isWindows: () => platform.windows,
 }));
 
 const baseSettings = {
@@ -48,6 +50,31 @@ function renderSection(settings: Partial<SettingsFormState> = {}) {
 describe("GeneralSection tray style", () => {
   beforeEach(() => {
     platform.linux = false;
+    platform.windows = false;
+  });
+
+  it("shows the ChatGPT private login browser only in Windows general settings", async () => {
+    platform.windows = true;
+    const inventory = vi
+      .spyOn(loginBrowser, "codexLoginBrowsers")
+      .mockResolvedValue({
+        available: ["edge"],
+        automatic: "edge",
+      });
+    try {
+      renderSection();
+      expect(
+        await screen.findByText(/codexOauth\.privateBrowser\.auto · Edge/),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("combobox", {
+          name: "codexOauth.privateBrowser.title",
+        }),
+      ).toBeEnabled();
+      expect(inventory).toHaveBeenCalled();
+    } finally {
+      inventory.mockRestore();
+    }
   });
 
   it("defaults to the panel and saves the native menu when Menu is picked", () => {
@@ -77,6 +104,11 @@ describe("GeneralSection tray style", () => {
   it("is hidden on Linux, which only has the native menu", () => {
     platform.linux = true;
     renderSection();
+    expect(
+      screen.queryByRole("combobox", {
+        name: "codexOauth.privateBrowser.title",
+      }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("group", { name: "settings.general.trayStyle" }),
     ).not.toBeInTheDocument();

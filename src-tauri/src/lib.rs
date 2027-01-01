@@ -1609,6 +1609,8 @@ pub fn run() {
             commands::codex_hi_timer_batch,
             commands::codex_timer_threads,
             commands::codex_timer_models,
+            commands::codex_login_browsers,
+            commands::open_codex_private_login,
             commands::get_codex_oauth_models,
             commands::get_xai_oauth_models,
             commands::get_xai_oauth_quota,

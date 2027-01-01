@@ -49,8 +49,15 @@ export function useAuthOpenBrowser() {
 export async function deliverLoginLink(
   url: string,
   t: TFunction,
+  openLoginPage?: () => Promise<void>,
 ): Promise<{ linkOnly: boolean }> {
   if (readAuthOpenBrowser()) {
+    // A provider-specific opener owns its errors. Never silently retry a
+    // private sign-in in the browser containing the user's other sessions.
+    if (openLoginPage) {
+      await openLoginPage();
+      return { linkOnly: false };
+    }
     try {
       await settingsApi.openExternal(url);
     } catch (e) {

@@ -70,6 +70,7 @@ export interface GroupLoginFlow {
   pendingNote?: string;
   /** 等待块里「重新打开」按钮的文案和动作（默认重新打开登录页） */
   reopenLabel?: string;
+  reopenDisabled?: boolean;
   onReopen?: () => void;
   /** 等待块里浏览器说明下面的附加内容（Claude 官方账号：浏览器回不到本机时粘贴代码） */
   extra?: React.ReactNode;
@@ -475,6 +476,7 @@ export function ManagedAccountsGroup({
                     variant="quiet"
                     size="compact"
                     className="gap-1"
+                    disabled={login.reopenDisabled}
                     onClick={login.onReopen ?? openPage}
                   >
                     <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />

@@ -508,3 +508,5 @@ mod timer;
 pub use timer::*;
 mod desktop;
 pub use desktop::*;
+mod private_browser;
+pub use private_browser::*;

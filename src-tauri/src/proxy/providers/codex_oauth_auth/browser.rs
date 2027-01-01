@@ -269,6 +269,29 @@ impl CodexOAuthManager {
         })
     }
 
+    /// Reconstruct only this manager's live authorization URL. The WebView
+    /// supplies a flow ID, never a destination or browser command line.
+    #[cfg(any(windows, test))]
+    pub(crate) async fn pending_browser_url(&self, flow_id: &str) -> Option<String> {
+        let flow = self.browser_flows.read().await.get(flow_id).cloned()?;
+        // A concurrent status check does not expire the login. Wait for that
+        // check, then revalidate both the pending entry and callback.
+        let _poll = flow.polling.lock().await;
+        let expires = self
+            .pending_device_codes
+            .read()
+            .await
+            .get(flow_id)?
+            .expires_at_ms;
+        if expires <= chrono::Utc::now().timestamp_millis()
+            || flow.task.is_finished()
+            || flow.callback.result.lock().await.is_some()
+        {
+            return None;
+        }
+        Some(authorize_url(&flow.verifier, &flow.callback.state))
+    }
+
     pub(super) async fn poll_browser_flow<BeforeCommit, CommitFuture, CommitGuard>(
         &self,
         flow_id: &str,
@@ -367,6 +390,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reopening_waits_for_a_poll_and_checks_expiry_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = CodexOAuthManager::new(dir.path().into());
+        let response = manager
+            .start_browser_flow_at_port(None, 0, Duration::from_secs(LOGIN_LIFETIME))
+            .await
+            .unwrap();
+        let id = &response.device_code;
+        let flow = manager.browser_flows.read().await[id].clone();
+        let poll = flow.polling.lock().await;
+        let (url, ()) = tokio::join!(manager.pending_browser_url(id), async {
+            tokio::task::yield_now().await;
+            drop(poll);
+        });
+        assert_eq!(url.as_deref(), Some(response.verification_uri.as_str()));
+
+        manager
+            .pending_device_codes
+            .write()
+            .await
+            .get_mut(id)
+            .unwrap()
+            .expires_at_ms = 0;
+        assert!(manager.pending_browser_url(id).await.is_none());
+        assert!(manager.cancel_device_flow(id).await);
+    }
+
+    #[tokio::test]
     async fn browser_listener_validates_state_and_releases_port_on_cancel() {
         let dir = tempfile::tempdir().unwrap();
         let manager = CodexOAuthManager::new(dir.path().into());
@@ -378,6 +429,17 @@ mod tests {
             .await
             .unwrap();
         assert!(flow.user_code.is_empty());
+        assert_eq!(
+            manager
+                .pending_browser_url(&flow.device_code)
+                .await
+                .as_deref(),
+            Some(flow.verification_uri.as_str())
+        );
+        assert!(manager
+            .pending_browser_url("https://example.invalid/")
+            .await
+            .is_none());
         let url = url::Url::parse(&flow.verification_uri).unwrap();
         let state = url
             .query_pairs()
@@ -406,6 +468,10 @@ mod tests {
         assert_eq!(denied.status(), StatusCode::OK);
         assert_eq!(denied.headers()[header::CACHE_CONTROL], "no-store");
         assert!(manager
+            .pending_browser_url(&flow.device_code)
+            .await
+            .is_none());
+        assert!(manager
             .poll_for_token(&flow.device_code, || async {})
             .await
             .is_err());
@@ -417,6 +483,10 @@ mod tests {
             .await
             .unwrap();
         assert!(manager.cancel_device_flow(&flow.device_code).await);
+        assert!(manager
+            .pending_browser_url(&flow.device_code)
+            .await
+            .is_none());
         assert!(manager
             .poll_for_token(&flow.device_code, || async {})
             .await
@@ -461,6 +531,14 @@ mod tests {
             .await
             .unwrap();
         assert_ne!(first.device_code, second.device_code);
+        assert!(manager
+            .pending_browser_url(&first.device_code)
+            .await
+            .is_none());
+        assert_eq!(
+            manager.pending_browser_url(&second.device_code).await,
+            Some(second.verification_uri)
+        );
         assert!(!manager
             .pending_device_codes
             .read()

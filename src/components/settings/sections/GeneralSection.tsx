@@ -12,7 +12,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { isLinux, isMac } from "@/lib/platform";
+import { isLinux, isMac, isWindows } from "@/lib/platform";
+import { CodexLoginBrowserSetting } from "@/components/settings/CodexLoginBrowserSetting";
 import {
   setDensity,
   setZoom,
@@ -364,6 +365,7 @@ export function GeneralSection({
               }
             />
           )}
+          {isWindows() && <CodexLoginBrowserSetting />}
           <SettingsRow
             label={t("settings.terminal.title")}
             help={{
