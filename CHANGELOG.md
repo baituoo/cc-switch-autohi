@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## AutoHi 4.0.67 · AutoHi.1 · Windows x64
 
+- Sync [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/releases/tag/v4.0.67) at [60e977c](https://github.com/farion1231/cc-switch/commit/60e977cdca622636e9b0a7400de2b8a85625a070). The database schema remains at 32.
+- Let scheduled desktop messages switch directly to the requested account after idle and queue checks, even if the current account still has quota. Both accounts must participate in rotation and the current account must allow a restart. The selected account remains the default.
+- Existing desktop schedules inherit this option if scheduling, rotation and restart were all enabled. Disable it to wait for a matching login. Temporary messages never initiate a switch.
 - Send scheduled thread messages through the same Codex Desktop queue and start checks as switch recovery. Review existing instructions before upgrading. The selected thread’s permissions may allow file changes.
 - Add **Send once** for selected threads, including batch settings. Once the task starts, the account returns to a temporary background `hi` on future quota resets. The separate switch follow-up is unchanged.
 - Keep the last scheduled thread result separate from switch history. Collapse the switch and recovery panel by default while keeping its status and refresh action visible.

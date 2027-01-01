@@ -1,6 +1,9 @@
-//! A scheduled desktop message shares the switch handoff, but never changes
-//! the account, restarts Codex, or overwrites the last recovery batch.
+//! A scheduled message uses the desktop queue and keeps its own receipt.
+//! Only the idle-switch path can change the direct account or request exit.
 use super::*;
+
+#[path = "idle_switch.rs"]
+mod idle_switch;
 
 // Only identifiers and turn metadata. A write may survive the process that
 // requested it, so persist the client ID before contacting the native queue.
@@ -22,6 +25,14 @@ pub(in super::super) enum Guard {
 }
 
 pub(in super::super) fn on_load(t: &mut Timer) {
+    if t.status == "timed_switching" {
+        t.status = "standby".into();
+        if let Some(r) = &mut t.scheduled {
+            if r.state == "timed_switching" {
+                r.set("checking");
+            }
+        }
+    }
     if matches!(t.scheduled_guard, Some(Guard::Claimed { .. })) {
         if let Some(r) = &mut t.scheduled {
             if matches!(r.state.as_str(), "submitting" | "submitted") {
@@ -57,7 +68,14 @@ pub(in super::super) fn end_wait(t: &mut Timer) {
     if matches!(t.scheduled_guard, Some(Guard::Waiting { .. })) {
         t.scheduled_guard = None;
         if let Some(r) = &mut t.scheduled {
-            if r.state == "waiting_idle" {
+            if matches!(
+                r.state.as_str(),
+                "waiting_idle"
+                    | "switch_waiting"
+                    | "idle_unknown"
+                    | "timed_switching"
+                    | "switch_blocked"
+            ) {
                 r.set("changed");
             }
         }
@@ -136,6 +154,7 @@ fn confirm(t: &mut Timer, started: &Job, now: i64) {
     }
     if t.options.send_once {
         t.options.send_once = false;
+        t.options.switch_when_idle = false;
         t.options.conversation.clear();
         t.options.prompt = "hi".to_owned();
         t.options.model.clear();
@@ -258,7 +277,13 @@ fn failed(t: &mut Timer, reason: &'static str) -> (&'static str, i64) {
     if t.scheduled_guard.is_none() || t.scheduled.as_ref().is_some_and(|r| r.started) {
         t.scheduled = None;
     }
-    if matches!(reason, "changed" | "queue_busy" | "duplicate") {
+    // A provider change can succeed while updating the default account
+    // fails. Do not let the next poll take the already-active shortcut and
+    // send a message despite that failed handoff.
+    if matches!(
+        reason,
+        "changed" | "queue_busy" | "duplicate" | "default_failed"
+    ) {
         t.scheduled_guard = Some(Guard::Skipped { due: t.due });
     }
     let state = if reason == "busy" {
@@ -269,6 +294,11 @@ fn failed(t: &mut Timer, reason: &'static str) -> (&'static str, i64) {
     mark(t, state);
     match state {
         "waiting_idle" => ("waiting_idle", 15),
+        "switch_waiting" => ("switch_waiting", 15),
+        "idle_unknown" => ("idle_unknown", 30),
+        "switch_blocked" => ("switch_blocked", 90),
+        "quota_changed" => ("standby", 30),
+        "switch_failed" | "default_failed" | "restart_failed" => ("review", 120),
         "account_failed" | "unverified" => ("identity", 90),
         "changed" | "queue_busy" | "duplicate" => ("review", 300),
         _ => ("error", 120),
@@ -322,10 +352,16 @@ pub(in super::super) async fn send(
     let Ok(_lock) = s.1.try_lock() else {
         return ("standby", 15);
     };
-    if !active_account(s, id) || !desktop::matches_account(m, id).await {
+    let result = if active_account(s, id) {
+        if !desktop::matches_account(m, id).await {
+            return ("identity", 90);
+        }
+        deliver(s, m, id, o, due).await
+    } else if o.switch_when_idle {
+        idle_switch::run(s, m, id, o, due).await
+    } else {
         return ("identity", 90);
-    }
-    let result = deliver(s, m, id, o, due).await;
+    };
     let mut status = ("sent", 30);
     if store(s, id, |t| match result {
         Ok(started) => confirm(t, &started, Utc::now().timestamp()),
@@ -577,6 +613,22 @@ mod tests {
             300,
         )
         .unwrap();
+    }
+
+    #[test]
+    fn default_account_failure_cannot_be_bypassed_on_the_next_active_poll() {
+        let mut t = timer();
+        prepare(&mut t, &original(), None, 100).unwrap();
+        assert_eq!(failed(&mut t, "default_failed"), ("review", 120));
+        let mut saved = reloaded(&t);
+        assert_eq!(
+            prepare(&mut saved, &original(), None, 100),
+            Err("duplicate")
+        );
+        assert_eq!(saved.scheduled.as_ref().unwrap().state, "default_failed");
+        assert!(saved.options.send_once && saved.attempted.is_empty());
+        saved.due = 200;
+        prepare(&mut saved, &original(), None, 200).unwrap();
     }
 
     #[test]

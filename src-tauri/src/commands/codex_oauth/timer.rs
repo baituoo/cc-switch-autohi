@@ -23,6 +23,7 @@ pub struct Options {
     effort: String,
     conversation: String,
     send_once: bool,
+    switch_when_idle: bool,
     prompt: String,
     rotate: bool,
     restart: bool,
@@ -98,6 +99,10 @@ fn load() -> Timers {
     old.into_iter()
         .filter_map(|(id, v)| {
             let mut t: Timer = serde_json::from_value(v.clone()).ok()?;
+            migrate_idle_switch(
+                &mut t.options,
+                v["options"].get("switch_when_idle").is_some(),
+            );
             if v.get("options").is_none() {
                 let text = |key: &str| v[key].as_str().unwrap_or_default().to_string();
                 t.options = Options {
@@ -117,9 +122,18 @@ fn load() -> Timers {
         })
         .collect()
 }
+// Only inherit an existing combination of permissions. Explicit opt-outs must
+// survive future saves, including when the user edits a different section.
+fn migrate_idle_switch(o: &mut Options, configured: bool) {
+    if !configured {
+        o.switch_when_idle = o.enabled && o.rotate && o.restart && !o.conversation.is_empty();
+    }
+}
+
 fn normalize(t: &mut Timer, from_disk: bool) {
     if t.options.conversation.is_empty() {
         t.options.send_once = false;
+        t.options.switch_when_idle = false;
     }
     if from_disk {
         recovery::scheduled::on_load(t);
@@ -153,6 +167,7 @@ fn validate(o: &Options, scope: TimerScope) -> Result<(), String> {
             || o.prompt.len() > 32768
             || (o.conversation.is_empty()
                 && (o.send_once
+                    || o.switch_when_idle
                     || o.model.len() > 160
                     || o.effort.len() > 24
                     || (!o.effort.is_empty() && o.model.is_empty()))))
@@ -233,6 +248,7 @@ fn apply_settings(
             dest.prompt.clone_from(&o.prompt);
             dest.conversation.clone_from(&o.conversation);
             dest.send_once = o.send_once;
+            dest.switch_when_idle = o.switch_when_idle;
             // The desktop owns its model and reasoning settings. Do not
             // copy an invisible model from another account in batch mode.
             if o.conversation.is_empty() {
@@ -405,11 +421,13 @@ pub fn start_hi_timers(manager: Arc<CodexOAuthManager>, app: tauri::AppHandle) -
                         tokio::time::timeout(Duration::from_secs(600), &mut task).await;
                     if result.is_err()
                         && s.0.lock().unwrap().get(&id).is_some_and(|t| {
-                            matches!(t.status.as_str(), "recovering" | "restoring")
-                                || matches!(
-                                    t.scheduled_guard,
-                                    Some(recovery::scheduled::Guard::Claimed { .. })
-                                )
+                            matches!(
+                                t.status.as_str(),
+                                "recovering" | "restoring" | "timed_switching"
+                            ) || matches!(
+                                t.scheduled_guard,
+                                Some(recovery::scheduled::Guard::Claimed { .. })
+                            )
                         })
                     {
                         result = Ok(task.await);
@@ -500,6 +518,42 @@ fn rotating(s: &Scheduler, id: &str) -> bool {
         .get(id)
         .is_some_and(|t| t.options.rotate)
 }
+// Both triggers must publish the official card, verify the live desktop login
+// and update the authorization center's default account, in that order.
+async fn switch_direct_account(
+    s: &Scheduler,
+    m: &CodexOAuthManager,
+    other: &str,
+    provider: &str,
+) -> Result<(), &'static str> {
+    if crate::commands::switch_provider(s.2.clone(), "codex".to_owned(), provider.to_owned())
+        .await
+        .is_err()
+    {
+        return Err("switch_failed");
+    }
+    let _ = s.2.emit(
+        "provider-switched",
+        serde_json::json!({"appType":"codex","providerId":provider}),
+    );
+    crate::tray::schedule_tray_refresh(&s.2);
+    if active(s).as_deref() != Some(other) || !desktop::matches_account(m, other).await {
+        return Err("unverified");
+    }
+    if m.set_default_account(other).await.is_err() {
+        return Err("default_failed");
+    }
+    if m.default_account_id().await.as_deref() != Some(other) || active(s).as_deref() != Some(other)
+    {
+        return Err("unverified");
+    }
+    // The selected provider and the account manager have independent caches.
+    let _ = s.2.emit(MANAGED_AUTH_UPDATED_EVENT, "codex_oauth");
+    crate::tray::schedule_tray_refresh(&s.2);
+    log::info!("Codex timer: verified account change");
+    Ok(())
+}
+
 async fn rotate(
     s: &Scheduler,
     m: &CodexOAuthManager,
@@ -558,24 +612,9 @@ async fn rotate(
     if let Some(plan) = plan.as_mut() {
         plan.seal_before_switch();
     }
-    if crate::commands::switch_provider(s.2.clone(), "codex".to_owned(), target.provider.clone())
-        .await
-        .is_err()
-    {
-        return Ok(("switch_failed", 90));
+    if let Err(reason) = switch_direct_account(s, m, other, &target.provider).await {
+        return Ok((reason, if reason == "switch_failed" { 90 } else { 120 }));
     }
-    let _ = s.2.emit(
-        "provider-switched",
-        serde_json::json!({"appType":"codex","providerId":target.provider}),
-    );
-    crate::tray::schedule_tray_refresh(&s.2);
-    if active(s).as_deref() != Some(other.as_str()) || !desktop::matches_account(m, other).await {
-        return Ok(("unverified", 120));
-    }
-    if m.set_default_account(other).await.is_err() {
-        return Ok(("default_failed", 120));
-    }
-    log::info!("Codex timer: verified account change");
     if let Some(plan) = plan {
         let event = recovery::run(s, m, id, other, o, plan, guard).await;
         log::info!("Codex recovery: batch outcome={event}");

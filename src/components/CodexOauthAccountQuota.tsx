@@ -43,6 +43,7 @@ export type CodexAutomationOptions = {
   prompt: string;
   conversation: string;
   send_once: boolean;
+  switch_when_idle: boolean;
   model: string;
   effort: string;
   rotate: boolean;
@@ -71,8 +72,24 @@ const defaultResumePrompt = "继续";
 const timerListeners = new Set<(updates: Record<string, Timer>) => void>();
 
 function sendOptions(o: CodexAutomationOptions) {
-  const { enabled, prompt, conversation, send_once = false, model, effort } = o;
-  return { enabled, prompt, conversation, send_once, model, effort };
+  const {
+    enabled,
+    prompt,
+    conversation,
+    send_once = false,
+    switch_when_idle = false,
+    model,
+    effort,
+  } = o;
+  return {
+    enabled,
+    prompt,
+    conversation,
+    send_once,
+    switch_when_idle,
+    model,
+    effort,
+  };
 }
 
 function scopedOptions(o: CodexAutomationOptions, scope: BatchScope) {
@@ -279,6 +296,7 @@ function HiToggle({
     const o = {
       ...draft,
       send_once: !!draft.conversation && draft.send_once,
+      switch_when_idle: !!draft.conversation && draft.switch_when_idle,
       prompt: draft.prompt.trim() || "hi",
       resume_prompt: draft.resume_prompt.trim(),
       restart: draft.rotate && draft.restart,
@@ -390,9 +408,15 @@ function HiToggle({
             change({
               conversation: "",
               send_once: false,
+              switch_when_idle: false,
               ...(draft?.send_once ? { prompt: "hi" } : {}),
             });
             if (!models.length) void loadChoices(true);
+          } else if (key === "conversation" && draft && !draft.conversation) {
+            change({
+              conversation: value,
+              switch_when_idle: draft.rotate && draft.restart,
+            });
           } else {
             change({ [key]: value });
           }
@@ -460,6 +484,15 @@ function HiToggle({
         hour12: false,
       })
     : "";
+  const scheduledStatus =
+    timer?.status &&
+    [
+      "waiting_idle",
+      "switch_waiting",
+      "switch_blocked",
+      "idle_unknown",
+      "timed_switching",
+    ].includes(timer.status);
   const summary = readFailed
     ? t("codexAutomation.readFailed")
     : wakeAt !== undefined || timer?.status === "waiting_idle"
@@ -495,7 +528,9 @@ function HiToggle({
         onClick={() => {
           if (timer) {
             setPanel(
-              timer.options.rotate && (!timer.options.enabled || !!last)
+              !scheduledStatus &&
+                timer.options.rotate &&
+                (!timer.options.enabled || !!last)
                 ? "switch"
                 : "send",
             );
@@ -503,6 +538,7 @@ function HiToggle({
             setDraft({
               ...timer.options,
               send_once: timer.options.send_once ?? false,
+              switch_when_idle: timer.options.switch_when_idle ?? false,
               auto_resume: timer.options.auto_resume ?? false,
               resume_prompt: timer.options.resume_prompt || defaultResumePrompt,
             });
@@ -666,6 +702,18 @@ function HiToggle({
                       {pickThread(t("codexAutomation.sendTo"), "conversation")}
                       {draft.conversation ? (
                         <div className="space-y-2.5 rounded-panel bg-sidebar px-4 py-3">
+                          <SettingSwitch
+                            title={t("codexAutomation.idleSwitch")}
+                            checked={draft.switch_when_idle}
+                            onChange={(switch_when_idle) =>
+                              change({ switch_when_idle })
+                            }
+                            hint={t(
+                              draft.switch_when_idle
+                                ? "codexAutomation.idleSwitchHint"
+                                : "codexAutomation.currentOnlyHint",
+                            )}
+                          />
                           <SettingSwitch
                             title={t("codexAutomation.sendOnce")}
                             checked={draft.send_once}

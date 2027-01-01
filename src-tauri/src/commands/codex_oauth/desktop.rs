@@ -53,15 +53,10 @@ async fn rpc(method: &str, params: Value) -> Result<Value, ()> {
     .await
     .map_err(|_| ())?
 }
-pub(super) async fn matches_account(m: &CodexOAuthManager, id: &str) -> bool {
-    let Ok(expected) = m.chatgpt_account_id_for_account(id).await else {
-        return false;
-    };
-    let Ok(live) = rpc("account/rateLimits/read", Value::Null).await else {
-        return false;
-    };
-    if live["accountId"].as_str() != Some(expected.as_str()) {
-        return false;
+pub(super) async fn unique_account(m: &CodexOAuthManager, id: &str) -> Option<String> {
+    let expected = m.chatgpt_account_id_for_account(id).await.ok()?;
+    if expected.trim().is_empty() {
+        return None;
     }
     // Reject ambiguous workspaces shared by more than one managed user.
     for other in m.list_accounts().await {
@@ -72,10 +67,19 @@ pub(super) async fn matches_account(m: &CodexOAuthManager, id: &str) -> bool {
                 .as_ref()
                 == Some(&expected)
         {
-            return false;
+            return None;
         }
     }
-    true
+    Some(expected)
+}
+pub(super) async fn matches_account(m: &CodexOAuthManager, id: &str) -> bool {
+    let Some(expected) = unique_account(m, id).await else {
+        return false;
+    };
+    let Ok(live) = rpc("account/rateLimits/read", Value::Null).await else {
+        return false;
+    };
+    live["accountId"].as_str() == Some(expected.as_str())
 }
 pub(super) fn desktop_thread(t: &Value) -> bool {
     t["source"] == "vscode"
@@ -251,31 +255,62 @@ pub(super) struct PendingLaunch {
     open: String,
 }
 
-pub(super) async fn prepare_restart(
-    id: Option<&str>,
-    allow_exit: bool,
-) -> Result<PendingLaunch, ()> {
-    let open = open_command(id)?;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct DesktopInstance(Option<Instance>);
+
+pub(super) async fn inspect() -> Result<DesktopInstance, ()> {
     let before = tokio::time::timeout(Duration::from_secs(35), desktop_instance())
         .await
         .map_err(|_| ())??
         .map(|(id, _)| id);
-    if let Some((pid, created)) = before.filter(|_| allow_exit) {
-        #[cfg(windows)]
-        {
-            let result =
-                tokio::task::spawn_blocking(move || restart_manager::request_exit(pid, created))
-                    .await
-                    .map_err(|_| ())?;
-            log::info!("Codex recovery: normal exit request pid={pid} result={result:?}");
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = (pid, created);
-            return Err(());
-        }
+    Ok(DesktopInstance(before))
+}
+
+impl DesktopInstance {
+    pub(super) fn running(self) -> bool {
+        self.0.is_some()
     }
-    Ok(PendingLaunch { before, open })
+
+    pub(super) fn started_at(self) -> Option<i64> {
+        // Windows FILETIME counts 100-nanosecond intervals since 1601.
+        self.0
+            .map(|(_, created)| (created / 10_000_000) as i64 - 11_644_473_600)
+    }
+
+    // Restart Manager matches PID and creation time. Never close a desktop
+    // instance which appeared after the scheduler's idle checks.
+    pub(super) async fn request(
+        self,
+        id: Option<&str>,
+        allow_exit: bool,
+    ) -> Result<PendingLaunch, ()> {
+        let open = open_command(id)?;
+        let before = self.0;
+        if let Some((pid, created)) = before.filter(|_| allow_exit) {
+            #[cfg(windows)]
+            {
+                let result = tokio::task::spawn_blocking(move || {
+                    restart_manager::request_exit(pid, created)
+                })
+                .await
+                .map_err(|_| ())?;
+                log::info!("Codex recovery: normal exit request pid={pid} result={result:?}");
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = (pid, created);
+                return Err(());
+            }
+        }
+        Ok(PendingLaunch { before, open })
+    }
+}
+
+pub(super) async fn prepare_restart(
+    id: Option<&str>,
+    allow_exit: bool,
+) -> Result<PendingLaunch, ()> {
+    inspect().await?.request(id, allow_exit).await
 }
 
 impl PendingLaunch {

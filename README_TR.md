@@ -2,15 +2,16 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | Türkçe | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [Changelog](CHANGELOG.md)
 
-**4.0.66 · AutoHi.2 · Windows x64** · [AutoHi kaynak kodu (autohi dalı)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.67 · AutoHi.1 · Windows x64** · [AutoHi kaynak kodu (autohi dalı)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-AutoHi, [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_TR.md) temel alınarak oluşturulmuş, bakımı baituoo tarafından bağımsız olarak yürütülen gayriresmî bir çatallamadır. CC Switch ekibi veya OpenAI tarafından onaylanmamıştır.
+AutoHi, [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/blob/v4.0.67/README_TR.md) temel alınarak oluşturulmuş, bakımı baituoo tarafından bağımsız olarak yürütülen gayriresmî bir çatallamadır. CC Switch ekibi veya OpenAI tarafından onaylanmamıştır.
 
-**Yükseltmeden önce**  Ortak veri klasörünü yedekleyin. 4.0.66 ve 4.0.65 aynı veritabanı sürümünü (32) kullanır. 8.3.0 sürümünden yükseltirken veritabanı 31’den 32’ye yükseltilir. 8.3.0 sürümüne dönmek için eski yedek gerekir. Görevleri sürdürmek için Codex ve Oturumlar açık kalmalıdır.
+**Yükseltmeden önce**  Ortak veri klasörünü yedekleyin. 4.0.67 ve 4.0.66 aynı veritabanı sürümünü (32) kullanır. 8.3.0 sürümünden yükseltirken veritabanı 31’den 32’ye yükseltilir. 8.3.0 sürümüne dönmek için eski yedek gerekir. Görevleri sürdürmek için Codex ve Oturumlar açık kalmalıdır.
 
 ## Özellikler
 
 - Kota yenilendiğinde gönderilecek mesajı tek tek veya toplu olarak ayarlayın. Geçici mesajlar için modeli ve akıl yürütme düzeyini seçebilirsiniz. Seçili sohbetler Codex masaüstü uygulamasının ayarlarını ve izinlerini kullanır. “Yalnızca bir kez gönder” açıksa görev başladıktan sonraki yenilemelerde arka planda `hi` gönderilir.
+- **Boştayken bu hesaba geç**　İki hesapta da otomatik geçişi etkinleştirin ve mevcut hesapta yeniden başlatmaya izin verin. Görevler ve kuyruk bitince AutoHi varsayılan hesabı değiştirip Codex’i yeniden başlatır. Oturum açık kalır.
 - Kota tükendiğinde AutoHi otomatik olarak hesap değiştirebilir ve Codex masaüstü uygulamasını yeniden başlatabilir. Sohbetleri sürdürme seçeneğini açarsanız kota nedeniyle kesintiye uğrayan sohbetler sırayla devam eder. Varsayılan devam mesajını (`继续`) değiştirebilirsiniz.
 - Beş saatlik kotası en fazla kalan hesap seçilir. Eşitlikte daha erken sıfırlanan hesap tercih edilir. Yetkilendirme merkezinde mevcut doğrudan bağlantı hesabını, geçiş hedefini, kurtarma kuyruğunu ve hata nedenlerini görebilirsiniz.
 

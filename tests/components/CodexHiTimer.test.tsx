@@ -49,6 +49,7 @@ const defaults = {
   effort: "",
   conversation: "",
   send_once: false,
+  switch_when_idle: false,
   rotate: false,
   restart: false,
   proceed: false,
@@ -263,6 +264,91 @@ it("keeps model and effort selection for temporary messages", async () => {
     },
   });
 });
+it("offers idle switching only for a selected conversation and respects opting out", async () => {
+  const options = {
+    ...defaults,
+    enabled: true,
+    rotate: true,
+    restart: true,
+    auto_resume: true,
+  };
+  const user = await open(() => ({ options }));
+  expect(
+    screen.queryByRole("switch", { name: "空闲时切到此账号" }),
+  ).not.toBeInTheDocument();
+  await user.selectOptions(screen.getAllByRole("combobox")[0], a);
+  const toggle = screen.getByRole("switch", { name: "空闲时切到此账号" });
+  expect(toggle).toBeChecked();
+  expect(toggle).toHaveAccessibleDescription(/当前账号需允许重启.*默认账号/);
+  await user.click(toggle);
+  expect(toggle).toHaveAccessibleDescription(/已登录此账号/);
+  await user.selectOptions(screen.getByRole("combobox"), b);
+  expect(toggle).not.toBeChecked();
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: { ...options, conversation: b, switch_when_idle: false },
+  });
+});
+
+it("saves a scheduled account switch separately from a quota-recovery follow-up", async () => {
+  const options = {
+    ...defaults,
+    enabled: true,
+    rotate: true,
+    restart: true,
+    auto_resume: true,
+    conversation: a,
+    send_once: true,
+    prompt: "指定内容",
+  };
+  const user = await open(() => ({ options }));
+  await user.click(screen.getByRole("switch", { name: "空闲时切到此账号" }));
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: { ...options, switch_when_idle: true },
+  });
+});
+
+it.each([
+  "waiting_idle",
+  "switch_waiting",
+  "switch_blocked",
+  "idle_unknown",
+  "timed_switching",
+] as const)(
+  "shows %s in schedule details even if there is an earlier recovery result",
+  async (state) => {
+    const options = {
+      ...defaults,
+      enabled: true,
+      rotate: true,
+      restart: true,
+      auto_resume: true,
+      conversation: a,
+      switch_when_idle: true,
+    };
+    await open(() => ({
+      options,
+      status: state,
+      last_event: "partial",
+      last_at: 100,
+      scheduled: { thread_id: a, state, at: 110 },
+    }));
+    expect(
+      screen.getByRole("switch", { name: "空闲时切到此账号" }),
+    ).toBeChecked();
+    const summary =
+      state === "waiting_idle"
+        ? zh.codexAutomation.waiting
+        : zh.codexAutomation.status[state];
+    expect(screen.getAllByText(summary)).toHaveLength(3);
+    expect(screen.getByText(zh.codexAutomation.recovery[state])).toBeVisible();
+    expect(screen.queryByText("已提交")).not.toBeInTheDocument();
+  },
+);
+
 it("saves one scheduled desktop message without touching the switch follow-up", async () => {
   const user = await open();
   await user.selectOptions(screen.getAllByRole("combobox")[0], a);
@@ -318,6 +404,7 @@ it("clears one-shot mode and replaces its instruction when returning to temporar
     enabled: true,
     conversation: a,
     send_once: true,
+    switch_when_idle: true,
     prompt: "做任务",
   };
   const user = await open(() => ({ options }));
@@ -340,6 +427,7 @@ it("previews and applies one-shot desktop settings only to selected accounts", a
     enabled: true,
     conversation: a,
     send_once: true,
+    switch_when_idle: true,
     model: "old-cli-model",
     prompt: "执行一次",
   };
@@ -347,6 +435,7 @@ it("previews and applies one-shot desktop settings only to selected accounts", a
   await user.click(screen.getByText("批量应用"));
   const preview = screen.getByRole("region", { name: "覆盖预览" });
   expect(preview).toHaveTextContent("仅发送一次");
+  expect(preview).toHaveTextContent("空闲时切到此账号");
   expect(preview).toHaveTextContent("沿用桌面会话设置");
   expect(preview).not.toHaveTextContent("old-cli-model");
   await user.click(screen.getByRole("checkbox", { name: "second" }));
@@ -358,6 +447,7 @@ it("previews and applies one-shot desktop settings only to selected accounts", a
       enabled: true,
       conversation: a,
       send_once: true,
+      switch_when_idle: true,
       model: "old-cli-model",
       effort: "",
       prompt: "执行一次",
@@ -478,6 +568,7 @@ it("copies only send options to selected rows and refreshes them immediately", a
       effort: "",
       conversation: "",
       send_once: false,
+      switch_when_idle: false,
     },
   });
   expect(screen.getByRole("button", { name: /first/ })).toHaveTextContent(
@@ -536,6 +627,7 @@ it("does not validate or copy incomplete restart options for send-only batches",
       effort: "",
       conversation: "",
       send_once: false,
+      switch_when_idle: false,
     },
   });
 });

@@ -171,6 +171,9 @@ export function CodexTimerBatch({
                     ? threadName(o.conversation)
                     : t("codexAutomation.batch.temporary")}
                   {o.conversation &&
+                    o.switch_when_idle &&
+                    " · " + t("codexAutomation.idleSwitch")}
+                  {o.conversation &&
                     o.send_once &&
                     " · " + t("codexAutomation.sendOnce")}
                 </dd>
@@ -225,6 +228,11 @@ export function CodexTimerBatch({
           </dl>
           {send && o.conversation && (
             <p className="text-caption leading-relaxed text-fg-2">
+              {t(
+                o.switch_when_idle
+                  ? "codexAutomation.idleSwitchHint"
+                  : "codexAutomation.currentOnlyHint",
+              )}{" "}
               {t("codexAutomation.threadHint")}{" "}
               {o.send_once && t("codexAutomation.sendOnceHint")}
             </p>

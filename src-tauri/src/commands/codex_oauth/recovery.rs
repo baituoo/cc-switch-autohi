@@ -443,6 +443,18 @@ pub(super) async fn discover(o: &Options) -> Result<Plan, &'static str> {
 
 // Serialised with the timer file's existing mutex. A claim is written BEFORE
 // enqueueing. Lost acknowledgements must not cause another automatic submission.
+fn check_duplicate(s: &Scheduler, job: &Job) -> Result<(), &'static str> {
+    if s.0
+        .lock()
+        .unwrap()
+        .values()
+        .any(|t| t.attempted.get(&job.thread) == Some(&job.turn))
+    {
+        return Err("duplicate");
+    }
+    Ok(())
+}
+
 fn claim(
     map: &mut Timers,
     id: &str,
@@ -487,6 +499,14 @@ fn report(s: &Scheduler, id: &str, job: &Job, state: &'static str) {
 
 fn still_active(s: &Scheduler, id: &str) -> bool {
     sessions_enabled() && active(s).as_deref() == Some(id) && rotating(s, id)
+}
+
+async fn check_ready(reader: &mut Client, job: &Job, auto: bool) -> Result<(), &'static str> {
+    check_latest(reader, job, auto).await?;
+    if !reader.queued(&job.thread).await?.is_empty() {
+        return Err("queue_busy");
+    }
+    Ok(())
 }
 
 async fn check_latest(reader: &mut Client, job: &Job, auto: bool) -> Result<(), &'static str> {
@@ -787,14 +807,7 @@ impl Batch<'_> {
     ) -> Result<Job, &'static str> {
         let s = self.scheduler;
         self.check_account()?;
-        if s.0
-            .lock()
-            .unwrap()
-            .values()
-            .any(|t| t.attempted.get(&job.thread) == Some(&job.turn))
-        {
-            return Err("duplicate");
-        }
+        check_duplicate(s, job)?;
         let identity = client
             .call("account/rateLimits/read", Value::Null)
             .await
@@ -802,10 +815,7 @@ impl Batch<'_> {
         if identity["accountId"] != self.expected {
             return Err("unverified");
         }
-        check_latest(&mut client, job, self.trigger.verify_desktop()).await?;
-        if !client.queued(&job.thread).await?.is_empty() {
-            return Err("queue_busy");
-        }
+        check_ready(&mut client, job, self.trigger.verify_desktop()).await?;
         self.check_account()?;
         let message = uuid::Uuid::new_v4().to_string();
         {

@@ -2,15 +2,16 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | Português-BR | [Histórico](CHANGELOG.md)
 
-**4.0.66 · AutoHi.2 · Windows x64** · [Código do AutoHi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.67 · AutoHi.1 · Windows x64** · [Código do AutoHi](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-O AutoHi é uma versão não oficial do [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_BR.md) mantida por [baituoo](https://github.com/baituoo), sem vínculo com a equipe do CC Switch ou com a OpenAI.
+O AutoHi é uma versão não oficial do [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/blob/v4.0.67/README_BR.md) mantida por [baituoo](https://github.com/baituoo), sem vínculo com a equipe do CC Switch ou com a OpenAI.
 
-**Antes de atualizar**, faça uma cópia da pasta de dados compartilhada. As versões 4.0.65 e 4.0.66 usam a versão 32 do banco de dados. Ao atualizar a partir da versão 8.3.0, o banco passa da versão 31 para a 32. Para voltar à 8.3.0, restaure a cópia anterior à atualização.
+**Antes de atualizar**, faça uma cópia da pasta de dados compartilhada. As versões 4.0.66 e 4.0.67 usam a versão 32 do banco de dados. Ao atualizar a partir da versão 8.3.0, o banco passa da versão 31 para a 32. Para voltar à 8.3.0, restaure a cópia anterior à atualização.
 
 ## Recursos
 
 - Configure uma mensagem por conta após a renovação da cota, inclusive em lote. Mensagens temporárias permitem escolher o modelo e o esforço de raciocínio. Conversas selecionadas usam as configurações e permissões do Codex Desktop. Ative “Enviar uma vez” para voltar ao `hi` em segundo plano nas próximas renovações após o início da tarefa.
+- **Mudar para esta conta quando o Codex estiver ocioso**　Ative a troca em ambas as contas e permita reiniciar na atual. Ao terminar as tarefas e a fila, o AutoHi troca a conta padrão, reinicia o Codex e mantém a sessão.
 - Quando a conta atual atingir um dos limites, o AutoHi poderá mudar para outra conta participante com cota disponível nas duas janelas. Tem prioridade quem tem mais cota de cinco horas. Em caso de empate, vence a renovação mais próxima.
 - Acompanhe a conta atual, a próxima conta, a fila de retomada e os motivos de falha na central de autorização. Para contas com o mesmo e-mail, o AutoHi mostra o nome do espaço de trabalho quando disponível.
 - Após a troca, o AutoHi pode aguardar o fim das tarefas, reiniciar o perfil padrão do Codex e retomar as conversas interrompidas por falta de cota. A instrução padrão é `继续` e pode ser alterada. A retomada automática usa apenas o Codex para desktop.

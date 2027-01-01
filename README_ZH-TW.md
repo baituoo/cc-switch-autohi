@@ -2,15 +2,16 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | 繁體中文 | [日本語](README_JA.md) | [한국어](README_KO.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [更新日誌](CHANGELOG.md)
 
-**4.0.66 · AutoHi.2 · Windows x64** · [AutoHi 原始碼（autohi 分支）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.67 · AutoHi.1 · Windows x64** · [AutoHi 原始碼（autohi 分支）](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
-這是以 [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_ZH-TW.md) 為基礎、由 baituoo 獨立維護的非官方分支。CC Switch 原團隊與 OpenAI 均未為此分支背書。
+這是以 [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/blob/v4.0.67/README_ZH-TW.md) 為基礎、由 baituoo 獨立維護的非官方分支。CC Switch 原團隊與 OpenAI 均未為此分支背書。
 
-**升級提醒**　升級前請備份共用資料目錄。4.0.66 與 4.0.65 都使用資料庫版本 32。從 8.3.0 升級時，資料庫會從版本 31 升至 32。回到 8.3.0 需要升級前的備份。需要重啟續發時，請保留 Codex 和工作階段功能。
+**升級提醒**　升級前請備份共用資料目錄。4.0.67 與 4.0.66 都使用資料庫版本 32。從 8.3.0 升級時，資料庫會從版本 31 升至 32。回到 8.3.0 需要升級前的備份。需要重啟續發時，請保留 Codex 和工作階段功能。
 
 ## 功能
 
 - 可為單一或多個帳號設定額度重設後的訊息。臨時訊息可選模型與推理強度。指定對話沿用 Codex 桌面版的設定與權限。開啟「僅傳送一次」後，確認工作啟動，從下一輪起改回在背景傳送 `hi`。
+- **閒置時切換到此帳號**　兩個帳號都須參與自動切換，目前帳號須允許重新啟動。等任務與佇列處理完後，切換預設帳號並重新啟動 Codex。傳送後維持登入。
 - 額度用盡時可自動切換帳號並重新啟動 Codex 桌面版。啟用對話恢復後，AutoHi 會依序嘗試接續因額度用盡而中斷的對話。預設訊息為 `继续`，可自行修改。
 - 優先選五小時剩餘額度最多的帳號，同額時優先選較早重設的帳號。授權中心可查看目前直連帳號、切換目標、復原佇列與失敗原因。
 

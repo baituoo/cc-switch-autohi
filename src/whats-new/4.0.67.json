@@ -3,6 +3,20 @@
   "items": [
     {
       "type": "new",
+      "zh": "AutoHi.1 支持在桌面空闲时切到定时任务的指定账号",
+      "zh-TW": "AutoHi.1 可在桌面閒置時切換到排程指定的帳號",
+      "en": "AutoHi.1 can switch to the scheduled account once Codex Desktop is idle",
+      "ja": "AutoHi.1 はアイドル時に予約送信先のアカウントに切り替えます"
+    },
+    {
+      "type": "improve",
+      "zh": "指定会话由桌面端执行，支持仅发送一次，下轮恢复后台 hi",
+      "zh-TW": "指定對話由桌面版執行，可只傳送一次，下輪恢復背景 hi",
+      "en": "Scheduled messages use the desktop queue. Send once returns to background hi on the next reset.",
+      "ja": "指定した会話への送信はデスクトップで実行し、1 回だけの送信も選べます"
+    },
+    {
+      "type": "new",
       "zh": "年度报告：回顾这一年的 AI 编程，还能生成分享海报",
       "zh-TW": "年度報告：回顧這一年的 AI 程式開發，還能產生分享海報",
       "en": "Wrapped: look back on your year of coding with AI and make a poster to share",

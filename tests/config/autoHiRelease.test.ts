@@ -64,7 +64,7 @@ describe("AutoHi Windows packaging", () => {
   it("preserves the independent installer and keeps version metadata in sync", () => {
     const config = JSON.parse(read("src-tauri/tauri.conf.json"));
     const version = JSON.parse(read("package.json")).version;
-    expect(version).toBe("4.0.66");
+    expect(version).toBe("4.0.67");
     expect(config.version).toBe(version);
     expect(read("src-tauri/Cargo.toml").match(/^version = "(.+)"/m)?.[1]).toBe(
       version,
@@ -89,10 +89,10 @@ describe("AutoHi Windows packaging", () => {
     );
     expect(autoHiRelease).toMatchObject({
       baseVersion: version,
-      revision: 2,
-      label: "AutoHi.2",
-      releaseVersion: "4.0.66-ah2",
-      tag: "autohi-v4.0.66-ah2",
+      revision: 1,
+      label: "AutoHi.1",
+      releaseVersion: "4.0.67-ah1",
+      tag: "autohi-v4.0.67-ah1",
     });
     expect(read("scripts/package-autohi.ps1")).toContain(
       "CC-Switch-AutoHi-$releaseVersion-windows-x64",
