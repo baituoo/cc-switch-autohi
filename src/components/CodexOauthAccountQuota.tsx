@@ -183,6 +183,9 @@ function HiToggle({
     !batch &&
     (panel === "switch" || !!draft?.conversation || !!timer?.scheduled);
   const recoveryChoice = React.useId();
+  // Apply the preset only to a deliberate off -> on transition. Never rewrite
+  // a running account or the user's choices when toggling twice in one edit.
+  const recoveryConfigured = React.useRef(false);
   const revision = React.useRef(0);
   const loadId = React.useRef(0);
   React.useEffect(() => {
@@ -395,6 +398,20 @@ function HiToggle({
     setMessage("");
     setDraft((prev) => prev && { ...prev, ...v });
   };
+  const setRotation = (rotate: boolean) => {
+    if (rotate && sessionsEnabled && !recoveryConfigured.current) {
+      recoveryConfigured.current = true;
+      change({
+        rotate,
+        restart: true,
+        auto_resume: true,
+        proceed: true,
+        resume_prompt: draft?.resume_prompt.trim() || defaultResumePrompt,
+      });
+    } else {
+      change({ rotate });
+    }
+  };
   const pickThread = (title: string, key: "resume" | "conversation") => (
     <label className={fieldLabel}>
       {title}
@@ -535,6 +552,7 @@ function HiToggle({
                 : "send",
             );
             setOriginal(timer);
+            recoveryConfigured.current = timer.options.rotate;
             setDraft({
               ...timer.options,
               send_once: timer.options.send_once ?? false,
@@ -807,7 +825,7 @@ function HiToggle({
                       primary
                       hint={t("codexAutomation.rotateHint")}
                       checked={draft.rotate}
-                      onChange={(rotate) => change({ rotate })}
+                      onChange={setRotation}
                     />
                     {draft.rotate && (
                       <div className="space-y-3 rounded-panel bg-sidebar px-4 py-3">

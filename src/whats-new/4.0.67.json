@@ -3,6 +3,20 @@
   "items": [
     {
       "type": "new",
+      "zh": "AutoHi.4 支持账号备注名，ChatGPT 账号按 Codex 卡片排序",
+      "zh-TW": "AutoHi.4 支援帳號備註，ChatGPT 帳號依 Codex 卡片排序",
+      "en": "AutoHi.4 adds local account nicknames and matches ChatGPT accounts to Codex card order",
+      "ja": "AutoHi.4 はアカウントの別名に対応し、ChatGPT の並びを Codex と統一"
+    },
+    {
+      "type": "new",
+      "zh": "开启自动切号时，默认重启 Codex、自动识别中断会话并续发「继续」",
+      "zh-TW": "啟用自動切換帳號時，預設重啟 Codex、自動辨識中斷對話並傳送「继续」",
+      "en": "Enabling rotation preselects desktop restart, interruption detection and a “继续” follow-up",
+      "ja": "自動切り替え時の初期設定で再起動、中断の検出、「继续」の送信を有効化"
+    },
+    {
+      "type": "new",
       "zh": "AutoHi.3 默认用独立隐私窗口登录 ChatGPT，可指定浏览器",
       "zh-TW": "AutoHi.3 預設以獨立隱私視窗登入 ChatGPT，可指定瀏覽器",
       "en": "AutoHi.3 opens each ChatGPT sign-in in a fresh private window in your chosen browser",

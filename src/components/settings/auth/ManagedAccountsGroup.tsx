@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast";
+import { useAccountAliases } from "@/lib/authAccountAliases";
+import { AccountRenameDialog } from "./AccountRenameDialog";
 import {
   CircleAlert,
   Copy,
@@ -35,6 +37,8 @@ import { ProviderIcon } from "@/components/ProviderIcon";
 
 export interface GroupAccountRow {
   id: string;
+  /** A single "default" slot needs a stable identity. Null disables naming. */
+  aliasId?: string | null;
   login: string;
   avatarUrl?: string | null;
   /** 第二行的片段，用「·」连起来：套餐、域名、登录日期；需要重新登录时是原因 */
@@ -84,6 +88,8 @@ export interface GroupLoginFlow {
 interface ManagedAccountsGroupProps {
   /** DOM id 前缀 */
   slug: string;
+  /** Isolate local names when multiple editions share a service card. */
+  aliasScope?: string;
   name: string;
   /** ProviderIcon 的图标名（githubcopilot / openai / xai） */
   iconName: string;
@@ -135,6 +141,7 @@ const PILL =
  */
 export function ManagedAccountsGroup({
   slug,
+  aliasScope = slug,
   name,
   iconName,
   help,
@@ -163,6 +170,7 @@ export function ManagedAccountsGroup({
   children,
 }: ManagedAccountsGroupProps) {
   const { t } = useTranslation();
+  const aliases = useAccountAliases(aliasScope);
   const pendingId = `auth-pending-${slug}`;
   // 正在重新登录哪个账号（等待块的标题、成功后的 toast 用）
   const [reauthTarget, setReauthTarget] = useState<{
@@ -391,8 +399,14 @@ export function ManagedAccountsGroup({
       {ready &&
         accounts.map((account) => (
           <AccountRow
-            key={account.id}
+            key={JSON.stringify([aliasScope, account.id, account.aliasId])}
             account={account}
+            alias={
+              account.aliasId === null
+                ? undefined
+                : aliases.get(account.aliasId ?? account.id)
+            }
+            aliasScope={aliasScope}
             defaultLabel={defaultLabel}
             setDefaultLabel={setDefaultLabel}
             canReauth={
@@ -694,7 +708,7 @@ function AccountAvatar({
           onError={onError}
         />
       ) : (
-        login.charAt(0).toUpperCase()
+        Array.from(login)[0]?.toUpperCase()
       )}
     </span>
   );
@@ -702,6 +716,8 @@ function AccountAvatar({
 
 interface AccountRowProps {
   account: GroupAccountRow;
+  alias?: string;
+  aliasScope: string;
   defaultLabel?: string;
   setDefaultLabel?: string;
   canReauth: boolean;
@@ -718,6 +734,8 @@ interface AccountRowProps {
 
 function AccountRow({
   account,
+  alias,
+  aliasScope,
   defaultLabel,
   setDefaultLabel,
   canReauth,
@@ -732,20 +750,39 @@ function AccountRow({
 }: AccountRowProps) {
   const { t } = useTranslation();
   const subId = useId();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const [renaming, setRenaming] = useState(false);
+  const label = alias ? alias + " · " + account.login : account.login;
   const canSetDefault =
     onSetDefault !== undefined && !account.isDefault && !account.needsReauth;
   const separator = " · ";
+  const usage = account.users.length > 0 && (
+    <ManagedAccountUsage
+      users={account.users}
+      className="min-w-0 shrink truncate text-fg-3"
+    />
+  );
+  // Named rows keep the plan and usage together. Extra metadata (e.g.
+  // sign-in date) wraps out of view as a unit, with full text on hover.
+  const compactDetails =
+    alias &&
+    account.details.length > 0 &&
+    account.details.every((part) => typeof part === "string");
 
   return (
     <div className="auth-account-row flex min-h-[56px] items-center gap-3 border-t border-border py-2 pe-2.5 ps-4">
-      <AccountAvatar login={account.login} avatarUrl={account.avatarUrl} />
+      <AccountAvatar
+        login={alias || account.login}
+        avatarUrl={account.avatarUrl}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
-            title={account.login}
+            title={label}
+            dir="auto"
             className="min-w-0 truncate text-body font-medium text-fg-1"
           >
-            {account.login}
+            {alias || account.login}
           </span>
           {account.isDefault && (
             <span className={cn(PILL, "border border-border-strong text-fg-2")}>
@@ -759,24 +796,54 @@ function AccountRow({
             </span>
           )}
         </div>
-        {account.details.length > 0 && (
-          <div id={subId} className="min-w-0 truncate text-caption text-fg-2">
-            {account.details.map((part, index) => (
-              <React.Fragment key={index}>
-                {index > 0 && separator}
+        {alias && (
+          <span
+            dir="auto"
+            title={account.login}
+            className="min-w-0 truncate text-caption text-fg-2"
+          >
+            {account.login}
+          </span>
+        )}
+        {compactDetails ? (
+          <div
+            id={subId}
+            title={account.details.join(separator)}
+            className="flex max-h-[var(--lh-caption)] min-w-0 flex-wrap overflow-hidden text-caption text-fg-2"
+          >
+            <div className="flex max-w-full items-baseline gap-1 whitespace-nowrap">
+              <span className="truncate">{account.details[0]}</span>
+              {usage && (
+                <span aria-hidden className="text-fg-3">
+                  ·
+                </span>
+              )}
+              {usage}
+            </div>
+            {account.details.slice(1).map((part, index) => (
+              <span key={index} className="shrink-0 whitespace-pre">
+                {separator}
                 {part}
-              </React.Fragment>
+              </span>
             ))}
           </div>
-        )}
-        {/* 单独一行：跟在第二行后面时，窄窗口里会把域名、登录日期挤成省略号 */}
-        {account.users.length > 0 && (
-          <div className="flex min-w-0">
-            <ManagedAccountUsage
-              users={account.users}
-              className="min-w-0 shrink truncate text-fg-3"
-            />
-          </div>
+        ) : (
+          <>
+            {account.details.length > 0 && (
+              <div
+                id={subId}
+                className="min-w-0 truncate text-caption text-fg-2"
+              >
+                {account.details.map((part, index) => (
+                  <React.Fragment key={index}>
+                    {index > 0 && separator}
+                    {part}
+                  </React.Fragment>
+                ))}
+              </div>
+            )}
+            {usage && <div className="flex min-w-0">{usage}</div>}
+          </>
         )}
       </div>
 
@@ -806,9 +873,10 @@ function AccountRow({
               type="button"
               variant="quiet"
               size="icon-compact"
+              ref={menuButton}
               aria-label={t("authCenter.accountMenu", {
                 defaultValue: "{{login}} 的更多操作",
-                login: account.login,
+                login: label,
               })}
             >
               <MoreHorizontal className="h-[15px] w-[15px]" />
@@ -819,6 +887,15 @@ function AccountRow({
           align="end"
           className="min-w-[148px] rounded-panel bg-surface p-1 shadow-v7-md"
         >
+          {account.aliasId !== null && (
+            <DropdownMenuItem
+              disabled={removing}
+              onSelect={() => setRenaming(true)}
+              className="h-[30px] rounded-control px-2.5 text-body"
+            >
+              {t("authCenter.alias.rename")}
+            </DropdownMenuItem>
+          )}
           {canSetDefault && (
             <DropdownMenuItem
               disabled={settingDefault || busy}
@@ -867,6 +944,16 @@ function AccountRow({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {renaming && (
+        <AccountRenameDialog
+          scope={aliasScope}
+          accountId={account.aliasId ?? account.id}
+          login={account.login}
+          initialName={alias ?? ""}
+          onClose={() => setRenaming(false)}
+          restoreFocus={() => menuButton.current?.focus()}
+        />
+      )}
     </div>
   );
 }

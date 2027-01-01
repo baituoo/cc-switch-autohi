@@ -1,8 +1,15 @@
 import i18n from "i18next";
 import zh from "@/i18n/locales/zh.json";
 import { useState } from "react";
+import { saveAccountAlias } from "@/lib/authAccountAliases";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  waitFor,
+  within,
+  fireEvent,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodexOAuthSection } from "@/components/providers/forms/CodexOAuthSection";
@@ -13,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   useCodexOauth: vi.fn(),
   renderAccountQuota: vi.fn(),
   accountUsers: vi.fn(),
+  providersByApp: { codex: {} as Record<string, unknown> },
 }));
 
 vi.mock("@/lib/query/accountPlans", () => ({
@@ -21,6 +29,10 @@ vi.mock("@/lib/query/accountPlans", () => ({
 
 vi.mock("@/components/providers/forms/hooks/useManagedAccountUsers", () => ({
   useManagedAccountUsers: () => mocks.accountUsers,
+  useManagedAccountDirectory: () => ({
+    accountUsers: mocks.accountUsers,
+    providersByApp: mocks.providersByApp,
+  }),
 }));
 
 vi.mock("@/components/providers/forms/hooks/useCodexOauth", () => ({
@@ -98,6 +110,8 @@ describe("CodexOAuthSection", () => {
       "zh",
       "translation",
       {
+        authCenter: { alias: zh.authCenter.alias },
+        common: { save: zh.common.save, cancel: zh.common.cancel },
         codexOauth: {
           loginMethod: zh.codexOauth.loginMethod,
           privateBrowser: zh.codexOauth.privateBrowser,
@@ -116,6 +130,8 @@ describe("CodexOAuthSection", () => {
       configurable: true,
       value: vi.fn(),
     });
+    localStorage.removeItem("cc-switch.authCenter.aliases.v1.chatgpt");
+    mocks.providersByApp.codex = {};
     mocks.accountUsers.mockReset();
     mocks.accountUsers.mockReturnValue([]);
     mocks.useCodexOauth.mockReturnValue({
@@ -166,6 +182,7 @@ describe("CodexOAuthSection", () => {
   });
 
   afterEach(() => {
+    localStorage.removeItem("cc-switch.authCenter.aliases.v1.chatgpt");
     if (scrollIntoViewDescriptor) {
       Object.defineProperty(
         HTMLElement.prototype,
@@ -283,6 +300,181 @@ describe("CodexOAuthSection", () => {
       "shared@example.com · Acme,shared@example.com · Team B,shared@example.com · Old",
     );
     expect(screen.getAllByTestId("account-quota")).toHaveLength(2);
+  });
+
+  it("follows dragged Codex cards for rows, batch targets and status without moving the default first", () => {
+    const card = (id: string, accountId: string, sortIndex: number) => ({
+      id,
+      name: id,
+      sortIndex,
+      meta: {
+        authBinding: {
+          source: "managed_account",
+          authProvider: "codex_oauth",
+          accountId,
+        },
+      },
+    });
+    mocks.providersByApp.codex = {
+      one: card("one", "account-1", 3),
+      two: card("two", "account-2", 0),
+    };
+    const { rerender } = render(<CodexOAuthSection showAccountQuota />);
+    const ids = () =>
+      screen.getAllByTestId("account-quota").map((x) => x.textContent);
+    expect(ids()).toEqual(["account-2", "account-1"]);
+    expect(screen.getByTestId("automation-status")).toHaveTextContent(
+      "account-2,account-1",
+    );
+    expect(mocks.renderAccountQuota).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: "account-2",
+        accounts: [
+          { id: "account-2", login: "second@example.com" },
+          { id: "account-1", login: "user@example.com" },
+        ],
+      }),
+    );
+    mocks.providersByApp.codex = {
+      one: card("one", "account-1", 0),
+      two: card("two", "account-2", 3),
+    };
+    rerender(<CodexOAuthSection showAccountQuota />);
+    expect(ids()).toEqual(["account-1", "account-2"]);
+  });
+
+  it("lets each workspace keep its own nickname and retains the original login for checks and batch selection", async () => {
+    const user = userEvent.setup();
+    const auth = mocks.useCodexOauth();
+    mocks.useCodexOauth.mockReturnValue({
+      ...auth,
+      accounts: auth.accounts.map((a: { id: string }) => ({
+        ...a,
+        login: "same@example.com",
+        workspace_name: a.id === "account-1" ? "Studio" : "Lab",
+      })),
+    });
+    const renamed = "设计主号";
+    const login = "same@example.com · Studio";
+    const second = "same@example.com · Lab";
+    const begin = async (label: string) => {
+      await user.click(
+        screen.getByRole("button", { name: label + " 的更多操作" }),
+      );
+      await user.click(
+        await screen.findByRole("menuitem", { name: "重命名账号" }),
+      );
+      const dialog = await screen.findByRole("dialog", { name: "重命名账号" });
+      return within(dialog);
+    };
+    const page = render(<CodexOAuthSection showAccountQuota />);
+    const form = await begin(login);
+    expect(form.getByText(login)).toBeVisible();
+    const box = form.getByRole("textbox", { name: "账号备注名" });
+    await waitFor(() => expect(box).toHaveFocus());
+    await user.type(box, "  " + renamed + "  ");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText(renamed)).toBeVisible();
+    expect(screen.getByText(login)).toBeVisible();
+    expect(screen.getByText(second)).toBeVisible();
+    const full = renamed + " · " + login;
+    expect(screen.getByTestId("automation-status")).toHaveAttribute(
+      "title",
+      full + "," + second,
+    );
+    expect(mocks.renderAccountQuota).toHaveBeenCalledWith({
+      accountId: "account-1",
+      login: full,
+      accounts: [
+        { id: "account-1", login: full },
+        { id: "account-2", login: second },
+      ],
+    });
+    expect(auth.setDefaultAccount).not.toHaveBeenCalled();
+    expect(auth.removeAccount).not.toHaveBeenCalled();
+    expect(auth.reauthAccount).not.toHaveBeenCalled();
+    page.unmount();
+    render(<CodexOAuthSection showAccountQuota />);
+    expect(screen.getByText(renamed)).toBeVisible();
+    const other = await begin(second);
+    await user.type(other.getByRole("textbox"), "备用");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText("备用")).toBeNull();
+    const again = await begin(full);
+    await user.click(again.getByRole("button", { name: "恢复原名" }));
+    await user.click(again.getByRole("button", { name: "保存" }));
+    expect(screen.queryByText(renamed)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: login + " 的更多操作" }),
+    ).toBeVisible();
+    expect(screen.getByTestId("automation-status")).toHaveAttribute(
+      "title",
+      login + "," + second,
+    );
+    expect(
+      localStorage.getItem("cc-switch.authCenter.aliases.v1.chatgpt"),
+    ).toBeNull();
+  });
+
+  it("keeps login and existing aliases on validation and storage errors", async () => {
+    const user = userEvent.setup();
+    saveAccountAlias("chatgpt", "account-2", "组内备用");
+    render(<CodexOAuthSection />);
+    await user.click(
+      screen.getByRole("button", { name: "user@example.com 的更多操作" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "重命名账号" }),
+    );
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "重命名账号" }),
+    );
+    const box = dialog.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "名".repeat(33) } });
+    expect(dialog.getByRole("alert")).toHaveTextContent("32");
+    expect(dialog.getByRole("button", { name: "保存" })).toBeDisabled();
+    fireEvent.change(box, { target: { value: "工作用" } });
+    const writer = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("blocked");
+      });
+    try {
+      await user.click(dialog.getByRole("button", { name: "保存" }));
+      expect(dialog.getByRole("alert")).toHaveTextContent("无法保存");
+      expect(box).toHaveValue("工作用");
+    } finally {
+      writer.mockRestore();
+    }
+    await user.click(dialog.getByRole("button", { name: "保存" }));
+    expect(await screen.findByText("工作用")).toBeVisible();
+    expect(screen.getByText("组内备用")).toBeVisible();
+  });
+
+  it("uses aliases only for display in binding and reauthentication", async () => {
+    const user = userEvent.setup();
+    const auth = mocks.useCodexOauth();
+    saveAccountAlias("chatgpt", "account-2", "第二个");
+    const onAccountSelect = vi.fn();
+    const view = render(
+      <CodexOAuthSection
+        mode="select"
+        selectedAccountId="account-2"
+        onAccountSelect={onAccountSelect}
+      />,
+    );
+    expect(screen.getByRole("combobox")).toHaveTextContent(
+      "第二个 · second@example.com",
+    );
+    expect(onAccountSelect).not.toHaveBeenCalled();
+    view.rerender(<CodexOAuthSection />);
+    await user.click(
+      screen.getByRole("button", {
+        name: "第二个 · second@example.com 的更多操作",
+      }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "重新登录" }));
+    expect(auth.reauthAccount).toHaveBeenCalledWith("account-2");
   });
 
   it("shows how many providers use each account", () => {

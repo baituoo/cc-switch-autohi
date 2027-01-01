@@ -13,33 +13,7 @@ import { useTranslation } from "react-i18next";
 import type { Provider } from "@/types";
 import { providersApi, type AppId } from "@/lib/api";
 import { appHas } from "@/config/appSpecs";
-import { getLocaleFromLanguage } from "@/components/usage/format";
-
-/**
- * 供应商卡片的显示顺序：有 sortIndex 的按它排在前面，其余按创建时间、再按名称。
- * 列表和复制供应商（决定副本插在哪）共用这一份规则。
- */
-function sortProvidersForDisplay(
-  providers: Record<string, Provider>,
-  language: string,
-): Provider[] {
-  const locale = getLocaleFromLanguage(language);
-  return Object.values(providers).sort((a, b) => {
-    if (a.sortIndex !== undefined && b.sortIndex !== undefined) {
-      return a.sortIndex - b.sortIndex;
-    }
-    if (a.sortIndex !== undefined) return -1;
-    if (b.sortIndex !== undefined) return 1;
-
-    const timeA = a.createdAt ?? 0;
-    const timeB = b.createdAt ?? 0;
-    if (timeA && timeB && timeA !== timeB) {
-      return timeA - timeB;
-    }
-
-    return a.name.localeCompare(b.name, locale);
-  });
-}
+import { sortProvidersForDisplay } from "@/lib/providerDisplayOrder";
 
 /**
  * 复制供应商时副本的 sortIndex，以及为此要挪动的其他卡片。副本插在原卡后面。原卡

@@ -5731,6 +5731,15 @@
       "stepcodeHelp": "Step Code 的官方 Step Plan 登入（中國站與海外站都在這裡）。要切換帳號，在帳號的「…」中選擇「切換 Step Code 到這個帳號」，或在供應商列表中啟用綁定了它的「Step Plan（官方帳號）」卡片。「新增帳號」會在瀏覽器中完成 OAuth 登入並自動收錄。"
     },
     "addAccount": "新增帳號",
+    "alias": {
+      "rename": "重新命名帳號",
+      "label": "帳號備註名稱",
+      "placeholder": "例如，工作主帳號",
+      "hint": "僅在本機顯示，原登入資訊維持不變。清空後儲存可恢復原名。",
+      "restore": "恢復原名",
+      "invalid": "請使用不超過 {{limit}} 個字元的單行名稱。",
+      "failed": "無法儲存備註名稱，請檢查本機儲存空間後再試。"
+    },
     "accountMenu": "{{login}} 的更多操作",
     "removeAccount": "刪除帳號",
     "setDefault": "設為預設",

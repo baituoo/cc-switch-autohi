@@ -5731,6 +5731,15 @@
       "stepcodeHelp": "Official Step Plan sign-ins for Step Code (China and Global sites). To switch accounts, choose \"Switch Step Code to this account\" in the account's … menu, or activate a \"Step Plan (Official Account)\" card in the provider list. \"Add account\" opens the browser for OAuth login and adds the account here once you finish."
     },
     "addAccount": "Add account",
+    "alias": {
+      "rename": "Rename account",
+      "label": "Account nickname",
+      "placeholder": "e.g. Work",
+      "hint": "Shown only on this device. Your sign-in stays the same. Clear the field and save to restore the original name.",
+      "restore": "Restore name",
+      "invalid": "Use a single line of up to {{limit}} characters.",
+      "failed": "Could not save the name. Check local storage and try again."
+    },
     "accountMenu": "More actions for {{login}}",
     "removeAccount": "Delete account",
     "setDefault": "Set as default",

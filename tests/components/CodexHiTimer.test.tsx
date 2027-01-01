@@ -500,7 +500,14 @@ it("shows separate desktop delivery evidence and refreshes a consumed one-shot w
   expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
     accountId: "one",
     expected: { account: "one", revision: 1 },
-    options: { ...defaults, enabled: true, rotate: true },
+    options: {
+      ...defaults,
+      enabled: true,
+      rotate: true,
+      restart: true,
+      auto_resume: true,
+      proceed: true,
+    },
   });
 }, 10000);
 
@@ -508,11 +515,11 @@ it("requires a specific recovery target and permits rotation without auto hi", a
   const user = await open();
   await user.click(screen.getByRole("button", { name: "切号与恢复" }));
   await user.click(screen.getByRole("switch", { name: /参与/ }));
-  await user.click(screen.getByRole("switch", { name: /重启/ }));
+  await user.click(screen.getByRole("radio", { name: "指定会话" }));
   await user.click(screen.getByText("保存设置"));
   expect(await screen.findByRole("alert")).toHaveTextContent("请选择");
   await user.selectOptions(screen.getByRole("combobox"), b);
-  await user.click(screen.getByRole("switch", { name: /上一轮/ }));
+  expect(screen.getByRole("switch", { name: /上一轮/ })).toBeChecked();
   expect(screen.getByText(/将指令加入原会话队列/)).toHaveTextContent(
     /Codex 桌面端执行/,
   );
@@ -594,7 +601,7 @@ it("applies only the switch page, ignoring an unavailable send model", async () 
     options: {
       rotate: true,
       restart: true,
-      proceed: false,
+      proceed: true,
       resume: "",
       auto_resume: true,
       resume_prompt: "继续",
@@ -606,7 +613,7 @@ it("does not validate or copy incomplete restart options for send-only batches",
   const user = await open();
   await user.click(screen.getByRole("button", { name: "切号与恢复" }));
   await user.click(screen.getByRole("switch", { name: /参与/ }));
-  await user.click(screen.getByRole("switch", { name: /重启/ }));
+  await user.click(screen.getByRole("radio", { name: "指定会话" }));
   await user.click(screen.getByText("批量应用"));
   await user.click(screen.getByRole("checkbox", { name: /当前编辑/ }));
   await user.selectOptions(screen.getByRole("combobox"), "all");
@@ -632,7 +639,6 @@ it("does not validate or copy incomplete restart options for send-only batches",
 
 it("keeps all settings, scope, and targets when a batch request fails", async () => {
   const user = await editAuto();
-  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
   await user.type(screen.getByRole("textbox", { name: "续发指令" }), "工作");
   await user.click(screen.getByText("批量应用"));
   await user.selectOptions(screen.getByRole("combobox"), "all");
@@ -673,13 +679,86 @@ async function editAuto(getStatus?: () => object) {
   const user = await open(getStatus);
   await user.click(screen.getByRole("button", { name: "切号与恢复" }));
   await user.click(screen.getByRole("switch", { name: /参与/ }));
-  await user.click(screen.getByRole("switch", { name: /重启/ }));
-  await user.click(screen.getByRole("radio", { name: "自动识别" }));
+  expect(screen.getByRole("switch", { name: /重启/ })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "自动识别" })).toBeChecked();
+  expect(screen.getByRole("switch", { name: "自动续发指令" })).toBeChecked();
   return user;
 }
 
+it("preselects desktop restart, auto detection and 继续 on the first switch click, but only persists on Save", async () => {
+  const user = await editAuto();
+  expect(screen.getByRole("textbox", { name: "续发指令" })).toHaveValue("继续");
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(invoke.mock.calls.some(([, params]) => params?.options)).toBe(false);
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: {
+      ...defaults,
+      rotate: true,
+      restart: true,
+      auto_resume: true,
+      proceed: true,
+    },
+  });
+});
+
+it("lets users override the preset and keeps draft choices across toggles", async () => {
+  const user = await editAuto(() => ({
+    options: { ...defaults, resume_prompt: "检查后再继续", resume: b },
+  }));
+  expect(screen.getByRole("textbox", { name: "续发指令" })).toHaveValue(
+    "检查后再继续",
+  );
+  await user.click(screen.getByRole("radio", { name: "指定会话" }));
+  expect(screen.getByRole("combobox")).toHaveValue(b);
+  await user.click(screen.getByRole("switch", { name: /上一轮/ }));
+  await user.click(screen.getByRole("switch", { name: /参与/ }));
+  await user.click(screen.getByRole("switch", { name: /参与/ }));
+  expect(screen.getByRole("radio", { name: "指定会话" })).toBeChecked();
+  expect(screen.getByRole("switch", { name: /上一轮/ })).not.toBeChecked();
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: {
+      ...defaults,
+      rotate: true,
+      restart: true,
+      auto_resume: false,
+      proceed: false,
+      resume: b,
+      resume_prompt: "检查后再继续",
+    },
+  });
+});
+
+it("leaves a saved rotate-only configuration untouched", async () => {
+  const options = { ...defaults, rotate: true };
+  const user = await open(() => ({ options }));
+  expect(screen.getByRole("switch", { name: /重启/ })).not.toBeChecked();
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options,
+  });
+});
+
+it("does not enable restart or submission when Sessions is off", async () => {
+  const user = await open(() => ({ sessions_enabled: false }));
+  await user.click(screen.getByRole("button", { name: "切号与恢复" }));
+  await user.click(screen.getByRole("switch", { name: /参与/ }));
+  expect(screen.getByRole("switch", { name: /重启/ })).toBeDisabled();
+  expect(screen.queryByRole("textbox", { name: "续发指令" })).toBeNull();
+  await user.click(screen.getByText("保存设置"));
+  expect(invoke).toHaveBeenCalledWith("codex_hi_timer", {
+    accountId: "one",
+    options: { ...defaults, rotate: true },
+  });
+});
+
 it("enables automatic detection without a selected thread or automatic submission", async () => {
   const user = await editAuto();
+  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(screen.getByText(/本机所有账号/)).toHaveTextContent(/不发送消息/);
   await user.click(screen.getByText("保存设置"));
@@ -694,7 +773,6 @@ it("keeps the custom recovery message separate from scheduled sends and preserve
   await user.click(screen.getByRole("radio", { name: "指定会话" }));
   await user.selectOptions(screen.getByRole("combobox"), b);
   await user.click(screen.getByRole("radio", { name: "自动识别" }));
-  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
   expect(screen.getByText(/将指令加入原会话队列/)).toHaveTextContent(
     /打开 Codex 桌面端执行.*不会在后台补发/,
   );
@@ -823,7 +901,6 @@ it("separates desktop queue submission from confirmed task start", async () => {
 
 it("rejects empty prompts and counts Unicode code points for the recovery limit", async () => {
   const user = await editAuto();
-  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
   const prompt = screen.getByRole("textbox", { name: "续发指令" });
   const save = screen.getByText("保存设置");
   fireEvent.change(prompt, { target: { value: "   " } });
@@ -866,7 +943,6 @@ it("refreshes evidence and skip reasons per thread without losing the draft", as
   expect(rows[0]).toHaveTextContent(/编辑器.*等待恢复/);
   expect(rows[1]).toHaveTextContent(/项目.*已跳过/);
   expect(rows[2]).toHaveTextContent(/会话 123456.*无法确认提交结果/);
-  await user.click(screen.getByRole("switch", { name: "自动续发指令" }));
   const prompt = screen.getByRole("textbox", { name: "续发指令" });
   await user.type(prompt, "检查");
   state = "turn_failed";

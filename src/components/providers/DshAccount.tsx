@@ -282,6 +282,7 @@ export function DshAccountLogin({ helpSide }: DshAccountLoginProps) {
       ? [
           {
             id: "default",
+            aliasId: data.profile?.id || data.profile?.contact || null,
             login: name,
             avatarUrl: data.profile?.avatarUrl,
             details: data.expired

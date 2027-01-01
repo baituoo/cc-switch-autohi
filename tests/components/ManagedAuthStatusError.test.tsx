@@ -45,6 +45,10 @@ vi.mock("@/components/providers/forms/hooks/useCopilotAuth", () => ({
 // 「N 个供应商在用」要读供应商列表（React Query）；这里不关心，给空
 vi.mock("@/components/providers/forms/hooks/useManagedAccountUsers", () => ({
   useManagedAccountUsers: () => () => [],
+  useManagedAccountDirectory: () => ({
+    accountUsers: () => [],
+    providersByApp: {},
+  }),
 }));
 
 describe("managed auth status failures", () => {

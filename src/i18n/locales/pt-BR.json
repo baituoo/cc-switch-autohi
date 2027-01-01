@@ -5731,6 +5731,15 @@
       "grokbuildDesktopHelp": "Logins oficiais do Grok Build Desktop, separados das contas xAI do Grok Build CLI. O CC Switch não consegue fazer login por ele; só pode salvar a conta que está conectada agora. Para alternar de conta, feche o aplicativo desktop e escolha \"Alternar o Grok Build Desktop para esta conta\" no menu \"…\" da conta, ou vincule a conta a um cartão oficial do Grok Build. Os snapshots só funcionam neste computador e não são sincronizados na nuvem."
     },
     "addAccount": "Adicionar conta",
+    "alias": {
+      "rename": "Renomear conta",
+      "label": "Apelido da conta",
+      "placeholder": "Ex. Trabalho",
+      "hint": "Visível apenas neste dispositivo. Os dados de login não mudam. Limpe o campo e salve para restaurar o nome original.",
+      "restore": "Restaurar nome",
+      "invalid": "Use uma linha com até {{limit}} caracteres.",
+      "failed": "Não foi possível salvar. Verifique o armazenamento local e tente de novo."
+    },
     "accountMenu": "Mais ações para {{login}}",
     "removeAccount": "Excluir conta",
     "setDefault": "Definir como padrão",

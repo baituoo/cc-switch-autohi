@@ -19,7 +19,9 @@ import {
   ManagedAccountRemoveDialog,
   type ManagedAccountRemoveTarget,
 } from "./ManagedAccountRemoveDialog";
-import { useManagedAccountUsers } from "./hooks/useManagedAccountUsers";
+import { useManagedAccountDirectory } from "./hooks/useManagedAccountUsers";
+import { useAccountAliases } from "@/lib/authAccountAliases";
+import { orderCodexAccounts } from "@/lib/codexAccountOrder";
 import CodexOauthAccountQuota from "@/components/CodexOauthAccountQuota";
 import { CodexAutomationStatus } from "@/components/CodexAutomationStatus";
 import { cn } from "@/lib/utils";
@@ -104,7 +106,7 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
   );
 
   const {
-    accounts,
+    accounts: sourceAccounts,
     defaultAccountId,
     isStatusSuccess,
     isStatusError,
@@ -125,7 +127,25 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
     cancelAuth,
     refetchStatus,
   } = useCodexOauth(loginMethod);
-  const accountUsers = useManagedAccountUsers("codex_oauth", defaultAccountId);
+  const { accountUsers, providersByApp } = useManagedAccountDirectory(
+    "codex_oauth",
+    defaultAccountId,
+  );
+  const accounts = React.useMemo(
+    () =>
+      orderCodexAccounts(
+        sourceAccounts,
+        providersByApp.codex,
+        i18n.language ?? "",
+      ),
+    [sourceAccounts, providersByApp.codex, i18n.language],
+  );
+  const aliases = useAccountAliases("chatgpt");
+  const accountLabel = (account: (typeof accounts)[number]) => {
+    const alias = aliases.get(account.id);
+    const login = managedAccountName(account);
+    return alias ? alias + " · " + login : login;
+  };
   const [removeTarget, setRemoveTarget] =
     React.useState<ManagedAccountRemoveTarget | null>(null);
 
@@ -199,7 +219,7 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
     !selectedAccountId && (requireExplicitSelection || !allowUnboundSelection);
   const accountSelectLabel = isAccountSelectionPlaceholder
     ? accountChoicePlaceholder
-    : (selectedAccount && managedAccountName(selectedAccount)) ||
+    : (selectedAccount && accountLabel(selectedAccount)) ||
       (selectedAccountId
         ? isStatusError
           ? t("codex.accountStatusUnavailable", "无法读取账号信息")
@@ -239,7 +259,7 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
                 isAccountSelectionPlaceholder &&
                   "font-normal tracking-normal text-fg-2",
               )}
-              title={selectedAccount && managedAccountName(selectedAccount)}
+              title={selectedAccount && accountLabel(selectedAccount)}
             >
               <SelectValue>{accountSelectLabel}</SelectValue>
             </span>
@@ -266,9 +286,9 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
                       <span aria-hidden className="h-4 w-4 shrink-0" />
                       <span
                         className="min-w-0 truncate text-sm font-medium leading-5"
-                        title={managedAccountName(account)}
+                        title={accountLabel(account)}
                       >
-                        {managedAccountName(account)}
+                        {accountLabel(account)}
                       </span>
                       {account.reauth_required && (
                         <span className="ml-1 inline-flex shrink-0 items-center gap-1 text-xs text-warning-text">
@@ -422,9 +442,13 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
 
   // ── 授权中心（manage） ──
 
+  const summary = (account: (typeof accounts)[number]) => ({
+    id: account.id,
+    login: accountLabel(account),
+  });
   const automationAccounts = accounts
     .filter((account) => !account.reauth_required)
-    .map((account) => ({ id: account.id, login: managedAccountName(account) }));
+    .map(summary);
   const rows: GroupAccountRow[] = accounts.map((account) => {
     const date = signedInDate(account.authenticated_at, i18n.language);
     const needsReauth = !!account.reauth_required;
@@ -457,7 +481,7 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
         showAccountQuota && !needsReauth ? (
           <CodexOauthAccountQuota
             accountId={account.id}
-            login={managedAccountName(account)}
+            login={accountLabel(account)}
             accounts={automationAccounts}
           />
         ) : undefined,
@@ -477,7 +501,7 @@ export const CodexOAuthSection: React.FC<CodexOAuthSectionProps> = ({
       accounts={rows}
       notice={
         showAccountQuota && isStatusSuccess && accounts.length > 0 ? (
-          <CodexAutomationStatus accounts={rows} />
+          <CodexAutomationStatus accounts={accounts.map(summary)} />
         ) : undefined
       }
       status={isStatusError ? "error" : isStatusSuccess ? "ready" : "loading"}

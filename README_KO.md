@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_ZH.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md) | 한국어 | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Deutsch](README_DE.md) | [Português-BR](README_BR.md) | [변경 이력](CHANGELOG.md)
 
-**4.0.67 · AutoHi.3 · Windows x64** · [AutoHi 소스 코드(autohi 브랜치)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
+**4.0.67 · AutoHi.4 · Windows x64** · [AutoHi 소스 코드(autohi 브랜치)](https://github.com/baituoo/cc-switch-autohi/tree/autohi)
 
 [CC Switch v4.0.67](https://github.com/farion1231/cc-switch/blob/v4.0.67/README_KO.md)를 기반으로 baituoo가 독립적으로 관리하는 비공식 포크입니다. CC Switch 개발팀과 OpenAI의 공식 승인을 받지 않았습니다.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## AutoHi 4.0.67 · AutoHi.4 · Windows x64
+
+- Match ChatGPT account order to the Codex provider list, including batch settings. Keep unbound accounts at the end and show each workspace once.
+- Add local account nicknames in Auth Center. Keep sign-in identities visible and show nicknames in Codex automation, recovery and account selection.
+- When enabling quota rotation with Sessions available, preselect desktop restart, automatic detection and the “继续” follow-up. Preserve existing active configurations and custom text. Only saving applies these choices.
+
 ## AutoHi 4.0.67 · AutoHi.3 · Windows x64
 
 - Open ChatGPT sign-in and reauthentication in a separate private browser profile by default. Each attempt has independent cookies and site storage.

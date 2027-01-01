@@ -5731,6 +5731,15 @@
       "stepcodeHelp": "Step Code 的官方 Step Plan 登录（国内站与海外站都在这里）。要切换账号，在账号的「…」里选「切换 Step Code 到这个账号」，或在供应商列表里启用绑定了它的「Step Plan（官方账号）」卡。「添加账号」会在浏览器里完成 OAuth 登录并自动收录。"
     },
     "addAccount": "添加账号",
+    "alias": {
+      "rename": "重命名账号",
+      "label": "账号备注名",
+      "placeholder": "例如，工作主号",
+      "hint": "仅在本机显示，原登录信息保持不变。清空后保存可恢复原名。",
+      "restore": "恢复原名",
+      "invalid": "请使用不超过 {{limit}} 个字符的单行名称。",
+      "failed": "无法保存备注名，请检查本机存储后重试。"
+    },
     "accountMenu": "{{login}} 的更多操作",
     "removeAccount": "删除账号",
     "setDefault": "设为默认",

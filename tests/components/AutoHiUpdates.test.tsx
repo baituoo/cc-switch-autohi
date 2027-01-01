@@ -40,7 +40,7 @@ describe("AutoHi manual updates", () => {
       />,
     );
     expect(
-      await screen.findByText(/v4\.0\.67 \+ AutoHi\.3/),
+      await screen.findByText(/v4\.0\.67 \+ AutoHi\.4/),
     ).toBeInTheDocument();
     expect(screen.getByText("CC Switch AutoHi")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();

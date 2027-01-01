@@ -28,6 +28,10 @@ vi.mock("@/components/providers/forms/hooks/useXaiOauth", () => ({
 // 「N 个供应商在用」要读供应商列表（React Query）；这里不关心，给空
 vi.mock("@/components/providers/forms/hooks/useManagedAccountUsers", () => ({
   useManagedAccountUsers: () => () => [],
+  useManagedAccountDirectory: () => ({
+    accountUsers: () => [],
+    providersByApp: {},
+  }),
 }));
 // 额度各自走 React Query；这里只看账号区本身
 vi.mock("@/components/settings/auth/AccountQuota", async (importOriginal) => {

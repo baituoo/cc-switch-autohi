@@ -27,7 +27,7 @@ const AUTH_PROVIDER_APPS: Record<
 /**
  * 授权中心的账号被哪些供应商在用：按该账号所属的少数应用读取缓存中的供应商列表现算。
  */
-export function useManagedAccountUsers(
+export function useManagedAccountDirectory(
   authProvider: ManagedAuthProvider,
   defaultAccountId: string | null,
 ) {
@@ -50,7 +50,7 @@ export function useManagedAccountUsers(
     .map((result) => `${result.dataUpdatedAt}`)
     .join(",");
 
-  return useCallback(
+  const accountUsers = useCallback(
     (accountIds: readonly string[]): ManagedAccountUser[] =>
       findManagedAccountUsers(
         authProvider,
@@ -61,4 +61,14 @@ export function useManagedAccountUsers(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [authProvider, defaultAccountId, dependencyKey],
   );
+
+  return { accountUsers, providersByApp };
+}
+
+export function useManagedAccountUsers(
+  authProvider: ManagedAuthProvider,
+  defaultAccountId: string | null,
+) {
+  return useManagedAccountDirectory(authProvider, defaultAccountId)
+    .accountUsers;
 }

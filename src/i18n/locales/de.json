@@ -5731,6 +5731,15 @@
       "stepcodeHelp": "Offizielle Step Plan-Anmeldungen für Step Code (China- und Global-Standort). Um Konten zu wechseln, wählen Sie im …-Menü „Step Code zu diesem Konto wechseln“ oder aktivieren Sie eine „Step Plan (Offizielles Konto)“-Karte in der Anbieterliste. „Konto hinzufügen“ öffnet den Browser für die OAuth-Anmeldung und fügt das Konto danach automatisch hinzu."
     },
     "addAccount": "Konto hinzufügen",
+    "alias": {
+      "rename": "Konto umbenennen",
+      "label": "Anzeigename",
+      "placeholder": "z. B. Arbeit",
+      "hint": "Nur auf diesem Gerät sichtbar. Die Anmeldedaten bleiben unverändert. Zum Zurücksetzen das Feld leeren und speichern.",
+      "restore": "Zurücksetzen",
+      "invalid": "Verwenden Sie eine Zeile mit bis zu {{limit}} Zeichen.",
+      "failed": "Der Name konnte nicht gespeichert werden. Prüfen Sie den lokalen Speicher und versuchen Sie es erneut."
+    },
     "accountMenu": "Weitere Aktionen für {{login}}",
     "removeAccount": "Konto löschen",
     "setDefault": "Als Standard festlegen",

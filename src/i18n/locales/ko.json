@@ -5731,6 +5731,15 @@
       "stepcodeHelp": "Step Code 공식 Step Plan 로그인(중국 및 글로벌 사이트). 계정을 전환하려면 계정의 … 메뉴에서 \"Step Code를 이 계정으로 전환\"을 선택하거나 공급자 목록에서 \"Step Plan (공식 계정)\" 카드를 활성화하세요. \"계정 추가\"를 누르면 브라우저에서 OAuth 로그인을 완료한 뒤 자동으로 추가됩니다."
     },
     "addAccount": "계정 추가",
+    "alias": {
+      "rename": "계정 이름 변경",
+      "label": "계정 별칭",
+      "placeholder": "예: 업무용",
+      "hint": "이 기기에만 표시되며 로그인 정보는 그대로 유지됩니다. 이름을 지우고 저장하면 원래 이름으로 돌아갑니다.",
+      "restore": "이름 복원",
+      "invalid": "한 줄에 {{limit}}자 이내로 입력하세요.",
+      "failed": "이름을 저장할 수 없습니다. 로컬 저장소를 확인하고 다시 시도하세요."
+    },
     "accountMenu": "{{login}}의 추가 작업",
     "removeAccount": "계정 삭제",
     "setDefault": "기본값으로 설정",

@@ -425,6 +425,7 @@ function WorkBuddyEditionAccountSection({
   return (
     <ManagedAccountsGroup
       slug="workbuddy"
+      aliasScope={"workbuddy." + edition}
       name={appName}
       iconName="workbuddy"
       help={t("authCenter.group.workbuddyHelp", {
