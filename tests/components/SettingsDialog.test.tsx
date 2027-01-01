@@ -236,6 +236,27 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
   });
 
+  it("loads the Windows login browser without writing shared settings", async () => {
+    const agent = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Windows NT 10.0");
+    try {
+      renderSettingsPage();
+      const picker = screen.getByRole("combobox", {
+        name: "codexOauth.privateBrowser.title",
+      });
+      await waitFor(() =>
+        expect(picker).toHaveTextContent(
+          "codexOauth.privateBrowser.auto · Edge",
+        ),
+      );
+      expect(settingsMock.updateSettings).not.toHaveBeenCalled();
+      expect(settingsMock.autoSaveSettings).not.toHaveBeenCalled();
+    } finally {
+      agent.mockRestore();
+    }
+  });
+
   it("saves general switches immediately and links to the Apps page", async () => {
     const { props } = renderSettingsPage();
 
